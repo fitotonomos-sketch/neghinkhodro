@@ -21,12 +21,40 @@ const states: Record<string, string> = {
 }
 
 const configFields: Record<string, [string, string][]> = {
-  identity: [['title', 'عنوان سایت'], ['tagline', 'شعار'], ['description', 'توضیحات پیش‌فرض']],
-  homepage: [['hero_title', 'عنوان بنر'], ['hero_subtitle', 'زیرعنوان بنر'], ['hero_button', 'متن دکمه'], ['hero_link', 'لینک دکمه']],
-  contact: [['phone', 'تلفن'], ['instagram', 'اینستاگرام'], ['address', 'نشانی'], ['hours', 'ساعات کاری'], ['whatsapp', 'شماره واتس‌اپ']],
-  social: [['instagram', 'اینستاگرام'], ['telegram', 'تلگرام'], ['youtube', 'یوتیوب'], ['x', 'ایکس']],
-  footer: [['description', 'متن پایین صفحه'], ['copyright', 'کپی‌رایت']],
-  floating: [['whatsapp_enabled', 'نمایش واتس‌اپ'], ['whatsapp_message', 'متن واتس‌اپ'], ['guide_enabled', 'نمایش راهنما'], ['guide_link', 'لینک راهنمای خرید']]
+  identity: [
+    ['title', 'عنوان سایت'],
+    ['tagline', 'شعار'],
+    ['description', 'توضیحات پیش‌فرض']
+  ],
+  homepage: [
+    ['hero_title', 'عنوان بنر'],
+    ['hero_subtitle', 'زیرعنوان بنر'],
+    ['hero_button', 'متن دکمه'],
+    ['hero_link', 'لینک دکمه']
+  ],
+  contact: [
+    ['phone', 'تلفن'],
+    ['email', 'ایمیل'],
+    ['address', 'نشانی'],
+    ['hours', 'ساعات کاری'],
+    ['whatsapp', 'شماره واتس‌اپ']
+  ],
+  social: [
+    ['instagram', 'اینستاگرام'],
+    ['telegram', 'تلگرام'],
+    ['youtube', 'یوتیوب'],
+    ['x', 'ایکس']
+  ],
+  footer: [
+    ['description', 'متن پایین صفحه'],
+    ['copyright', 'کپی‌رایت']
+  ],
+  floating: [
+    ['whatsapp_enabled', 'نمایش واتس‌اپ'],
+    ['whatsapp_message', 'متن واتس‌اپ'],
+    ['guide_enabled', 'نمایش راهنما'],
+    ['guide_link', 'لینک راهنمای خرید']
+  ]
 }
 
 const slug = (s: string) =>
