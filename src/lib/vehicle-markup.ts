@@ -131,7 +131,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   const galleryMarkup = gallery.length
     ? `<div class="vehicle-gallery" aria-label="گالری تصاویر خودرو">${gallery.map((item, index) => {
         const url = safeHref(item);
-        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" /></a>`;
+        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" width="1264" height="848" /></a>`;
       }).join('')}</div>`
     : '';
 

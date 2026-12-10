@@ -79,6 +79,14 @@ const robots = isAdmin
   : (suppliedRobots || 'index,follow');
 
 const faviconType = 'image/svg+xml';
+let supabaseOrigin = '';
+try {
+  if (import.meta.env.PUBLIC_SUPABASE_URL) {
+    supabaseOrigin = new URL(import.meta.env.PUBLIC_SUPABASE_URL).origin;
+  }
+} catch {
+  supabaseOrigin = '';
+}
 ---
 
 <html lang="fa" dir="rtl">
@@ -89,6 +97,8 @@ const faviconType = 'image/svg+xml';
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    {supabaseOrigin && <link rel="preconnect" href={supabaseOrigin} crossorigin />}
+    {supabaseOrigin && <link rel="dns-prefetch" href={supabaseOrigin} />}
 
     <link
       href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"

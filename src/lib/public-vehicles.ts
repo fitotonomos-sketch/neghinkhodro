@@ -94,11 +94,37 @@ const db =
       })
     : null;
 
-const INVENTORY_CACHE_TTL_MS = 15_000;
+const INVENTORY_CACHE_TTL_MS = 60_000;
+const INVENTORY_STORAGE_KEY = 'negin-khodro-public-inventory-v1';
 
 let cachedInventory: ReturnType<typeof mapVehicle>[] | null = null;
 let inventoryCacheUntil = 0;
 let inventoryRequest: Promise<ReturnType<typeof mapVehicle>[]> | null = null;
+
+function readSessionInventory() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(INVENTORY_STORAGE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as { expires: number; vehicles: ReturnType<typeof mapVehicle>[] };
+    if (!value || Date.now() >= value.expires || !Array.isArray(value.vehicles)) return null;
+    return value.vehicles;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionInventory(vehicles: ReturnType<typeof mapVehicle>[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify({
+      expires: Date.now() + INVENTORY_CACHE_TTL_MS,
+      vehicles,
+    }));
+  } catch {
+    // Private browsing or full storage should not block inventory loading.
+  }
+}
 
 const PUBLIC_VEHICLE_SELECT = [
   'id',
@@ -290,6 +316,7 @@ async function fetchPublicInventory() {
 
     cachedInventory = vehicles;
     inventoryCacheUntil = Date.now() + INVENTORY_CACHE_TTL_MS;
+    writeSessionInventory(vehicles);
 
     return vehicles;
   } catch (error) {
@@ -309,6 +336,15 @@ async function fetchPublicInventory() {
 export async function getPublicVehicles() {
   if (cachedInventory && Date.now() < inventoryCacheUntil) {
     return cachedInventory;
+  }
+
+  if (!cachedInventory) {
+    const sessionInventory = readSessionInventory();
+    if (sessionInventory) {
+      cachedInventory = sessionInventory;
+      inventoryCacheUntil = Date.now() + INVENTORY_CACHE_TTL_MS;
+      return sessionInventory;
+    }
   }
 
   // Reuse an in-flight request instead of sending duplicate queries.
