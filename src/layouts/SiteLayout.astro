@@ -1,3 +1,4 @@
+
 ---
 import '../styles/global.css';
 import Header from '../components/Header.astro';
@@ -20,71 +21,165 @@ const description = typeof suppliedDescription === 'string' && suppliedDescripti
   : 'نمایشگاه تخصصی خودروهای لوکس و خاص در منطقه آزاد سیستان؛ انتخابی مطمئن با همراهی مشاوران نگین خودرو.';
 
 let siteOrigin = 'https://neghinkhodro.com';
+
 try {
-  siteOrigin = new URL(import.meta.env.PUBLIC_SITE_URL || Astro.site?.origin || siteOrigin).origin;
+  siteOrigin = new URL(
+    import.meta.env.PUBLIC_SITE_URL || Astro.site?.origin || siteOrigin
+  ).origin;
 } catch {
-  console.error('[Negin Khodro] PUBLIC_SITE_URL is invalid; using the configured default origin.');
+  console.error('[Negin Khodro] Invalid PUBLIC_SITE_URL.');
 }
 
 const canonicalUrl = (() => {
   try {
-    return new URL(typeof suppliedCanonical === 'string' ? suppliedCanonical : Astro.url.pathname, siteOrigin).href;
+    return new URL(
+      typeof suppliedCanonical === 'string'
+        ? suppliedCanonical
+        : Astro.url.pathname,
+      siteOrigin
+    ).href;
   } catch {
     return new URL(Astro.url.pathname, siteOrigin).href;
   }
 })();
 
 function resolveAsset(value: unknown, fallback: string) {
-  if (typeof value !== 'string' || !value.trim()) return new URL(fallback, siteOrigin).href;
+  if (typeof value !== 'string' || !value.trim()) {
+    return new URL(fallback, siteOrigin).href;
+  }
+
   const candidate = value.trim();
-  if (candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.includes('\\')) return new URL(candidate, siteOrigin).href;
+
+  if (
+    candidate.startsWith('/') &&
+    !candidate.startsWith('//') &&
+    !candidate.includes('\\')
+  ) {
+    return new URL(candidate, siteOrigin).href;
+  }
+
   try {
     const parsed = new URL(candidate);
-    return parsed.protocol === 'https:' ? parsed.href : new URL(fallback, siteOrigin).href;
+    return parsed.protocol === 'https:'
+      ? parsed.href
+      : new URL(fallback, siteOrigin).href;
   } catch {
     return new URL(fallback, siteOrigin).href;
   }
 }
 
-const ogImage = resolveAsset(suppliedOgImage, '/images/showroom-social.jpg');
+const ogImage = resolveAsset(
+  suppliedOgImage,
+  '/images/showroom-social.jpg'
+);
+
 const favicon = new URL('/favicon.svg', siteOrigin).href;
-const robots = isAdmin ? 'noindex, nofollow, noarchive' : (suppliedRobots || 'index,follow');
+const robots = isAdmin
+  ? 'noindex, nofollow, noarchive'
+  : (suppliedRobots || 'index,follow');
+
 const faviconType = 'image/svg+xml';
 ---
+
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#111111" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
+
     <meta property="og:type" content={ogType} />
     <meta property="og:locale" content="fa_IR" />
     <meta property="og:site_name" content="نگین خودرو" />
     <meta property="og:title" content={displayTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
-    <meta name="robots" content={robots} />
     <meta property="og:image" content={ogImage} />
+
+    <meta name="robots" content={robots} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={displayTitle} />
     <meta name="twitter:description" content={description} />
+
     <link rel="icon" type={faviconType} href={favicon} />
     <title>{displayTitle}</title>
+
+    <style>
+      .alpha-credit {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 7px;
+        padding: 17px 12px;
+        border-top: 1px solid rgba(255,255,255,.07);
+        color: rgba(255,255,255,.48);
+        font-family: inherit;
+        font-size: 11px;
+        letter-spacing: .3px;
+        direction: ltr;
+        text-align: center;
+      }
+
+      .alpha-credit a {
+        color: #c9a96e;
+        font-weight: 700;
+        text-decoration: none;
+        transition: color .25s ease;
+      }
+
+      .alpha-credit a:hover {
+        color: #f0d7a4;
+      }
+
+      .alpha-credit span {
+        opacity: .7;
+      }
+    </style>
   </head>
+
   <body>
     {!isAdmin && <Header />}
+
     {isAdmin ? <slot /> : <main><slot /></main>}
+
     {!isAdmin && <Footer />}
+
+    {!isAdmin && (
+      <div class="alpha-credit">
+        <span>Designed &amp; Developed by</span>
+        <a
+          href="https://t.me/AlphaDevTeam1"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="ALPHA Software Development Team"
+        >
+          ALPHA
+        </a>
+      </div>
+    )}
+
     {!isAdmin && <FloatingActions />}
+
     <script>
       import { supabase } from '../lib/supabase'
 
-      const applySiteValues = (rows: { key: string; value: Record<string, unknown> }[]) => {
-        const values = Object.fromEntries(rows.map(row => [row.key, row.value])) as Record<string, any>
+      const applySiteValues = (
+        rows: { key: string; value: Record<string, unknown> }[]
+      ) => {
+        const values = Object.fromEntries(
+          rows.map(row => [row.key, row.value])
+        ) as Record<string, any>
+
         const copy = values.content || {}
 
         document.querySelectorAll<HTMLElement>('[data-copy]').forEach(node => {
@@ -92,11 +187,25 @@ const faviconType = 'image/svg+xml';
           if (typeof value === 'string') node.textContent = value
         })
 
-        const getPath = (path: string) => path.split('.').reduce((value: any, part: string) => value?.[part], values)
+        const getPath = (path: string) =>
+          path.split('.').reduce(
+            (value: any, part: string) => value?.[part],
+            values
+          )
+
         const safePublicUrl = (input: unknown): string | null => {
           if (typeof input !== 'string' || !input.trim()) return null
+
           const value = input.trim()
-          if (value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')) return value
+
+          if (
+            value.startsWith('/') &&
+            !value.startsWith('//') &&
+            !value.includes('\\')
+          ) {
+            return value
+          }
+
           try {
             const parsed = new URL(value)
             return parsed.protocol === 'https:' ? parsed.href : null
@@ -104,115 +213,244 @@ const faviconType = 'image/svg+xml';
             return null
           }
         }
+
         document.querySelectorAll<HTMLElement>('[data-setting]').forEach(node => {
           const value = getPath(node.dataset.setting || '')
-          if (typeof value === 'string') node.textContent = value
+
+          if (typeof value === 'string') {
+            node.textContent = value
+          }
         })
 
         document.querySelectorAll<HTMLAnchorElement>('[data-setting-href]').forEach(node => {
           const value = getPath(node.dataset.settingHref || '')
+
           if (typeof value !== 'string' || !value) return
+
           const key = node.dataset.settingHref || ''
-          if (key.endsWith('.phone')) node.href = `tel:${value}`
-          else if (key.endsWith('.email')) node.href = `mailto:${value}`
-          else if (key.endsWith('.whatsapp')) node.href = `https://wa.me/${value.replace(/[^0-9]/g, '')}`
-          else {
+
+          if (key.endsWith('.phone')) {
+            node.href = `tel:${value}`
+          } else if (key.endsWith('.email')) {
+            node.href = `mailto:${value}`
+          } else if (key.endsWith('.whatsapp')) {
+            node.href = `https://wa.me/${value.replace(/[^0-9]/g, '')}`
+          } else {
             const safeUrl = safePublicUrl(value)
             if (safeUrl) node.href = safeUrl
           }
         })
 
-        const resolveSocialUrl = (network: string, input: unknown): string | null => {
+        const resolveSocialUrl = (
+          network: string,
+          input: unknown
+        ): string | null => {
           if (typeof input !== 'string' || !input.trim()) return null
+
           const value = input.trim()
-          if (/^https:\/\//i.test(value)) return safePublicUrl(value)
-          const username = value.replace(/^@+/, '').replace(/^\/+|\/+$/g, '')
-          if (!username || /[\s\\]/.test(username)) return null
+
           const bases: Record<string, string> = {
             instagram: 'https://www.instagram.com/',
             telegram: 'https://t.me/',
             youtube: 'https://www.youtube.com/@',
             x: 'https://x.com/',
           }
-          const base = bases[network]
-          return base ? `${base}${username}` : null
+
+          const hosts: Record<string, string[]> = {
+            instagram: ['instagram.com', 'www.instagram.com'],
+            telegram: ['t.me', 'www.t.me'],
+            youtube: ['youtube.com', 'www.youtube.com'],
+            x: ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'],
+          }
+
+          if (!bases[network]) return null
+
+          if (
+            /^(https?:\/\/|www\.|instagram\.com\/|t\.me\/|youtube\.com\/|x\.com\/|twitter\.com\/)/i.test(value)
+          ) {
+            try {
+              const candidate = /^https?:\/\//i.test(value)
+                ? value
+                : `https://${value}`
+
+              const parsed = new URL(candidate)
+
+              if (
+                parsed.protocol !== 'https:' ||
+                !hosts[network].includes(parsed.hostname.toLowerCase())
+              ) {
+                return null
+              }
+
+              return parsed.href
+            } catch {
+              return null
+            }
+          }
+
+          const username = value
+            .replace(/^@+/, '')
+            .replace(/^\/+|\/+$/g, '')
+
+          if (!username || /[\s\\/?#]/.test(username)) return null
+
+          return `${bases[network]}${username}`
         }
+
+        const socialSettings =
+          values.social && typeof values.social === 'object'
+            ? values.social
+            : {}
+
         document.querySelectorAll<HTMLAnchorElement>('[data-social-link]').forEach(node => {
           const network = node.dataset.socialLink || ''
-          const url = resolveSocialUrl(network, values.social?.[network])
+
+          const input =
+            socialSettings[network] ||
+            (network === 'instagram' ? values.contact?.instagram : '')
+
+          const url = resolveSocialUrl(network, input)
+
           if (url) {
             node.href = url
             node.hidden = false
+            node.removeAttribute('aria-hidden')
           } else {
             node.removeAttribute('href')
             node.hidden = true
+            node.setAttribute('aria-hidden', 'true')
           }
         })
 
         const assets = values.assets || {}
+
         document.querySelectorAll<HTMLImageElement>('[data-site-asset]').forEach(image => {
           const url = assets[image.dataset.siteAsset || '']
           const safeUrl = safePublicUrl(url)
+
           if (safeUrl) image.src = safeUrl
         })
 
-        const whatsapp = document.querySelector<HTMLAnchorElement>('[data-floating-whatsapp]')
-        if (whatsapp && values.contact?.whatsapp) {
-          whatsapp.href = `https://wa.me/${String(values.contact.whatsapp).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(values.floating?.whatsapp_message || '')}`
-        }
-        if (whatsapp && values.floating?.whatsapp_enabled === false) whatsapp.hidden = true
+        const whatsapp =
+          document.querySelector<HTMLAnchorElement>('[data-floating-whatsapp]')
 
-        const guide = document.querySelector<HTMLAnchorElement>('[data-floating-guide]')
-        if (guide && values.floating?.guide_enabled === false) guide.hidden = true
+        if (whatsapp && values.contact?.whatsapp) {
+          whatsapp.href =
+            `https://wa.me/${String(values.contact.whatsapp).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(values.floating?.whatsapp_message || '')}`
+        }
+
+        if (whatsapp && values.floating?.whatsapp_enabled === false) {
+          whatsapp.hidden = true
+        }
+
+        const guide =
+          document.querySelector<HTMLAnchorElement>('[data-floating-guide]')
+
+        if (guide && values.floating?.guide_enabled === false) {
+          guide.hidden = true
+        }
 
         const faviconUrl = safePublicUrl(assets.favicon)
+
         if (faviconUrl) {
           const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+
           if (icon) {
             icon.href = faviconUrl
-            icon.type = faviconUrl.toLowerCase().endsWith('.ico') ? 'image/x-icon' : 'image/png'
+            icon.type = faviconUrl.toLowerCase().endsWith('.ico')
+              ? 'image/x-icon'
+              : 'image/png'
           }
         }
+
         const socialImageUrl = safePublicUrl(assets.og_image)
+
         if (socialImageUrl) {
-          const og = document.querySelector<HTMLMetaElement>('meta[property="og:image"]')
+          const og = document.querySelector<HTMLMetaElement>(
+            'meta[property="og:image"]'
+          )
+
           if (og) og.content = socialImageUrl
         }
+
         const logoUrl = safePublicUrl(assets.logo)
+
         if (logoUrl) {
           document.querySelectorAll<HTMLElement>('.brand-mark').forEach(mark => {
-            mark.replaceChildren(Object.assign(document.createElement('img'), {
-              src: logoUrl, alt: 'لوگوی نگین خودرو', width: 40, height: 40,
-            }))
+            mark.replaceChildren(
+              Object.assign(document.createElement('img'), {
+                src: logoUrl,
+                alt: 'لوگوی نگین خودرو',
+                width: 40,
+                height: 40,
+              })
+            )
           })
         }
+
         if (values.identity?.title) {
-          document.title = document.title.replace(/نگین خودرو/g, values.identity.title)
-          const ogTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"]')
-          if (ogTitle) ogTitle.content = ogTitle.content.replace(/نگین خودرو/g, values.identity.title)
+          document.title = document.title.replace(
+            /نگین خودرو/g,
+            values.identity.title
+          )
+
+          const ogTitle = document.querySelector<HTMLMetaElement>(
+            'meta[property="og:title"]'
+          )
+
+          if (ogTitle) {
+            ogTitle.content = ogTitle.content.replace(
+              /نگین خودرو/g,
+              values.identity.title
+            )
+          }
         }
       }
 
       if (supabase && !location.pathname.startsWith('/modiriyat')) {
         let cachedAt = 0
+
         try {
-          const cached = sessionStorage.getItem('negin-public-site-settings-v4')
+          const cached = sessionStorage.getItem(
+            'negin-public-site-settings-v5'
+          )
+
           if (cached) {
             const parsed = JSON.parse(cached)
             const rows = Array.isArray(parsed) ? parsed : parsed.rows
+
             if (Array.isArray(rows)) applySiteValues(rows)
+
             cachedAt = parsed.at || 0
           }
         } catch {}
 
         if (Date.now() - cachedAt > 5000) {
-          supabase.from('settings').select('key,value')
-            .in('key', ['identity','assets','content','contact','social','footer','homepage','floating'])
+          supabase
+            .from('settings')
+            .select('key,value')
+            .in('key', [
+              'identity',
+              'assets',
+              'content',
+              'contact',
+              'social',
+              'footer',
+              'homepage',
+              'floating'
+            ])
             .then(({ data }) => {
               if (data) {
                 applySiteValues(data)
+
                 try {
-                  sessionStorage.setItem('negin-public-site-settings-v4', JSON.stringify({ rows: data, at: Date.now() }))
+                  sessionStorage.setItem(
+                    'negin-public-site-settings-v5',
+                    JSON.stringify({
+                      rows: data,
+                      at: Date.now()
+                    })
+                  )
                 } catch {}
               }
             })
