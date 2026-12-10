@@ -122,6 +122,33 @@ const faviconType = 'image/svg+xml';
           }
         })
 
+        const resolveSocialUrl = (network: string, input: unknown): string | null => {
+          if (typeof input !== 'string' || !input.trim()) return null
+          const value = input.trim()
+          if (/^https:\/\//i.test(value)) return safePublicUrl(value)
+          const username = value.replace(/^@+/, '').replace(/^\/+|\/+$/g, '')
+          if (!username || /[\s\\]/.test(username)) return null
+          const bases: Record<string, string> = {
+            instagram: 'https://www.instagram.com/',
+            telegram: 'https://t.me/',
+            youtube: 'https://www.youtube.com/@',
+            x: 'https://x.com/',
+          }
+          const base = bases[network]
+          return base ? `${base}${username}` : null
+        }
+        document.querySelectorAll<HTMLAnchorElement>('[data-social-link]').forEach(node => {
+          const network = node.dataset.socialLink || ''
+          const url = resolveSocialUrl(network, values.social?.[network])
+          if (url) {
+            node.href = url
+            node.hidden = false
+          } else {
+            node.removeAttribute('href')
+            node.hidden = true
+          }
+        })
+
         const assets = values.assets || {}
         document.querySelectorAll<HTMLImageElement>('[data-site-asset]').forEach(image => {
           const url = assets[image.dataset.siteAsset || '']
@@ -169,7 +196,7 @@ const faviconType = 'image/svg+xml';
       if (supabase && !location.pathname.startsWith('/modiriyat')) {
         let cachedAt = 0
         try {
-          const cached = sessionStorage.getItem('negin-public-site-settings-v3')
+          const cached = sessionStorage.getItem('negin-public-site-settings-v4')
           if (cached) {
             const parsed = JSON.parse(cached)
             const rows = Array.isArray(parsed) ? parsed : parsed.rows
@@ -178,14 +205,14 @@ const faviconType = 'image/svg+xml';
           }
         } catch {}
 
-        if (Date.now() - cachedAt > 60000) {
+        if (Date.now() - cachedAt > 5000) {
           supabase.from('settings').select('key,value')
-            .in('key', ['identity','assets','content','contact','footer','homepage','floating'])
+            .in('key', ['identity','assets','content','contact','social','footer','homepage','floating'])
             .then(({ data }) => {
               if (data) {
                 applySiteValues(data)
                 try {
-                  sessionStorage.setItem('negin-public-site-settings-v3', JSON.stringify({ rows: data, at: Date.now() }))
+                  sessionStorage.setItem('negin-public-site-settings-v4', JSON.stringify({ rows: data, at: Date.now() }))
                 } catch {}
               }
             })
