@@ -122,7 +122,7 @@ if (!$vehicle) {
         ];
         foreach (array_unique($fallbackTemplates) as $fallbackTemplate) {
             if (is_file($fallbackTemplate)) {
-                header('Cache-Control: public, max-age=60, stale-while-revalidate=120');
+                header('Cache-Control: public, max-age=300, stale-while-revalidate=600');
                 readfile($fallbackTemplate);
                 exit;
             }
@@ -190,6 +190,6 @@ $json = json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | J
 if ($json !== false) $html = preg_replace('~</head>~i', '<script id="vehicle-jsonld" type="application/ld+json">' . $json . '</script></head>', $html, 1) ?? $html;
 
 header('Content-Type: text/html; charset=utf-8');
-header('Cache-Control: public, max-age=60, stale-while-revalidate=120');
+header('Cache-Control: public, max-age=300, stale-while-revalidate=600');
 header('X-Content-Type-Options: nosniff');
 echo $html;
