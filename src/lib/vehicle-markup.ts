@@ -34,7 +34,7 @@ export function renderVehicleCardMarkup(vehicle: PublicVehicle, featured = false
   const name = [vehicle.name, vehicle.model].filter(Boolean).join(' ');
   const slug = encodeURIComponent(String(vehicle.slug || ''));
   const href = `/vehicle/${slug}/`;
-  const image = safeHref(vehicle.image);
+  const image = safeHref(vehicle.image_card || vehicle.image);
   const imageAlt = vehicle.image_alt || `${name}، نمای بیرونی ${vehicle.color || ''}`;
   const mileage = Number(vehicle.mileage || 0);
   const shortSpecs = [
@@ -118,6 +118,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   const priceText = formatPublicPrice(vehicle.price, vehicle.price_visible);
   const priceVisible = vehicle.price_visible !== false && Number(vehicle.price) > 0;
   const gallery = Array.isArray(vehicle.gallery) ? vehicle.gallery : [];
+  const galleryCards = Array.isArray(vehicle.gallery_cards) ? vehicle.gallery_cards : [];
   const technicalSpecs = Array.isArray(vehicle.technical_specs) ? vehicle.technical_specs : [];
   const year = vehicle.year ? faNumber(vehicle.year) : '—';
   const relatedMarkup = related.length
@@ -131,7 +132,8 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   const galleryMarkup = gallery.length
     ? `<div class="vehicle-gallery" aria-label="گالری تصاویر خودرو">${gallery.map((item, index) => {
         const url = safeHref(item);
-        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" width="1264" height="848" /></a>`;
+        const thumb = safeHref(galleryCards[index] || item);
+        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" width="1264" height="848" /></a>`;
       }).join('')}</div>`
     : '';
 

@@ -1,0 +1,20 @@
+# Private application files: configuration, SQL dumps, backups, logs, libraries.
+# Direct HTTP access is forbidden. PHP scripts include these files from the file system.
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Deny from all
+</IfModule>
+Options -Indexes
+
+<FilesMatch "\.(sql|log|lock|zip|md|sample\.php)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>

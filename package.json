@@ -6,7 +6,8 @@
     "dev": "astro dev",
     "build": "node scripts/validate-static-env.mjs && astro build && node scripts/prepare-static-output.mjs",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "package": "node scripts/package-release.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "4.3.7",
@@ -39,7 +40,6 @@
     "@radix-ui/react-toggle": "1.1.10",
     "@radix-ui/react-toggle-group": "1.1.11",
     "@radix-ui/react-tooltip": "1.2.8",
-    "@supabase/supabase-js": "2.119.2",
     "@tailwindcss/vite": "4.1.14",
     "@types/canvas-confetti": "1.9.0",
     "astro": "5.14.3",
