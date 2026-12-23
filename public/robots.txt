@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /modiriyat/
+Disallow: /_private/
+
+Sitemap: https://neghinkhodro.com/sitemap.xml
