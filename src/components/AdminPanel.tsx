@@ -1,8 +1,20 @@
-
-import { useEffect, useMemo, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { apiRequest, getCsrfToken, setCsrfToken } from '../lib/api'
 
 type Row = Record<string, any>
+
+type AdminUser = {
+  id: number
+  email: string
+  name: string
+  role: 'super_admin' | 'admin' | 'editor'
+}
+
+const roleLabels: Record<string, string> = {
+  super_admin: 'مدیر ارشد',
+  admin: 'مدیر',
+  editor: 'ویرایشگر'
+}
 
 const vehicleDefaults: Row = {
   name: '', model: '', trim: '', year: '', price: '', price_visible: true,
@@ -10,7 +22,7 @@ const vehicleDefaults: Row = {
   mileage: '', exterior_color: '', interior_color: '', condition: 'used',
   status: 'available', description: '', brand_id: '', category_id: '',
   featured: false, show_on_home: false, sort_order: 0, seo_title: '',
-  meta_description: '', image_alt: '', main_image: '', technical_specs: []
+  meta_description: '', image_alt: '', main_image: '', technical_specs: [], gallery_json: []
 }
 
 const states: Record<string, string> = {
@@ -60,8 +72,12 @@ const configFields: Record<string, [string, string][]> = {
 const slug = (s: string) =>
   `${s.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')}-${crypto.randomUUID().slice(0, 6)}`
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 export default function AdminPanel() {
-  const [session, setSession] = useState<any>(null)
+  const [session, setSession] = useState<AdminUser | null>(null)
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
   const [notice, setNotice] = useState('')
@@ -84,111 +100,81 @@ export default function AdminPanel() {
   const [categoryName, setCategoryName] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [nextPassword, setNextPassword] = useState('')
-  const [accountEmail, setAccountEmail] = useState('')
   const [storageCount, setStorageCount] = useState(0)
 
-  async function load() {
-    if (!supabase) return
+  const [admins, setAdmins] = useState<Row[]>([])
+  const [newAdmin, setNewAdmin] = useState({ name: '', email: '', password: '', role: 'admin' })
+  const [newAdminPassword, setNewAdminPassword] = useState<Record<number, string>>({})
+  const [backups, setBackups] = useState<Row[]>([])
+  const [backupBusy, setBackupBusy] = useState(false)
 
+  const loadAdmins = useCallback(async () => {
     try {
-      const { data: userData, error: userError } = await supabase.auth.getUser()
-      if (userError) throw userError
-
-      const user = userData.user
-
-      if (!user?.email) {
-        setSession(null)
-        return
-      }
-
-      const { data: admin, error: adminError } = await supabase
-        .from('admins')
-        .select('email')
-        .eq('email', user.email.toLowerCase())
-        .maybeSingle()
-
-      if (adminError) {
-        setSession(null)
-        setNotice(`بررسی دسترسی مدیر ناموفق بود: ${adminError.message}`)
-        return
-      }
-
-      if (!admin) {
-        await supabase.auth.signOut()
-        setSession(null)
-        setNotice('این ایمیل در فهرست مدیران مجاز نیست.')
-        return
-      }
-
-      const [v, i, b, c, s, files] = await Promise.all([
-        supabase.from('vehicles').select('*').order('sort_order').order('created_at', { ascending: false }),
-        supabase.from('inquiries').select('*').order('created_at', { ascending: false }).limit(500),
-        supabase.from('brands').select('*').order('sort_order').order('name'),
-        supabase.from('categories').select('*').order('sort_order').order('name'),
-        supabase.from('settings').select('*'),
-        supabase.storage.from('negin-uploads').list(user.id, { limit: 1000 })
-      ])
-
-      setVehicles(v.data || [])
-      setInquiries(i.data || [])
-      setBrands(b.data || [])
-      setCategories(c.data || [])
-      setSettings(Object.fromEntries((s.data || []).map(x => [x.key, x.value])))
-      setStorageCount((files.data || []).reduce((n, x) => n + (x.metadata?.size || 0), 0))
-
-      const failures = [v.error, i.error, b.error, c.error, s.error, files.error].filter(Boolean)
-
-      setNotice(
-        failures.length
-          ? `بخشی از اطلاعات بارگذاری نشد: ${failures.map(x => x?.message).join(' | ')}`
-          : ''
-      )
-
-      setSession(user)
-      setAccountEmail(user.email)
+      const data = await apiRequest<{ admins: Row[] }>('/admin/admins')
+      setAdmins(data.admins || [])
     } catch (error) {
-      console.error('[Negin Khodro] Admin panel load failed:', error)
-      setNotice(`بارگذاری پنل مدیریت ناموفق بود: ${error instanceof Error ? error.message : String(error)}`)
+      setNotice(errorText(error))
     }
-  }
+  }, [])
+
+  const loadBackups = useCallback(async () => {
+    try {
+      const data = await apiRequest<{ backups: Row[] }>('/admin/backups')
+      setBackups(data.backups || [])
+    } catch (error) {
+      setNotice(errorText(error))
+    }
+  }, [])
+
+  const load = useCallback(async () => {
+    try {
+      const data = await apiRequest<Row>('/admin/bootstrap')
+      setCsrfToken(data.admin?.csrf_token)
+      setVehicles(data.vehicles || [])
+      setInquiries(data.inquiries || [])
+      setBrands(data.brands || [])
+      setCategories(data.categories || [])
+      setSettings(data.settings || {})
+      setStorageCount(Number(data.storage?.bytes || 0))
+      setSession(data.admin)
+
+      if (data.admin?.role === 'super_admin') {
+        await loadAdmins()
+      } else {
+        setAdmins([])
+      }
+      if (data.admin?.role === 'super_admin' || data.admin?.role === 'admin') {
+        await loadBackups()
+      } else {
+        setBackups([])
+      }
+    } catch (error: any) {
+      if (error?.status === 401) {
+        setSession(null)
+        return
+      }
+      setNotice(`بارگذاری پنل مدیریت ناموفق بود: ${errorText(error)}`)
+    }
+  }, [loadAdmins, loadBackups])
 
   useEffect(() => {
-    if (!supabase) {
-      setNotice('اتصال Supabase تنظیم نشده است؛ متغیرهای محیطی سایت را بررسی کنید.')
-      return
-    }
-
     let mounted = true
 
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!mounted) return
-
-      if (error) {
-        setNotice(`بازیابی نشست ناموفق بود: ${error.message}`)
-        return
-      }
-
-      if (data.session) void load()
-    }).catch(error => {
-      if (mounted) setNotice(`بازیابی نشست ناموفق بود: ${String(error)}`)
-    })
-
-    const {
-      data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      // Supabase recommends leaving the auth callback before issuing another API request.
-      window.setTimeout(() => {
+    getCsrfToken()
+      .then(() => apiRequest<Row>('/admin/auth/session'))
+      .then((data) => {
         if (!mounted) return
-        if (nextSession) void load()
-        else setSession(null)
-      }, 0)
-    })
+        setCsrfToken(data.csrf_token)
+        if (data.authenticated) void load()
+      })
+      .catch((error) => {
+        if (mounted) setNotice(`بازیابی نشست ناموفق بود: ${errorText(error)}`)
+      })
 
     return () => {
       mounted = false
-      subscription.unsubscribe()
     }
-  }, [])
+  }, [load])
 
   const available = vehicles.filter(x => x.status === 'available').length
   const reserved = vehicles.filter(x => x.status === 'reserved').length
@@ -208,50 +194,56 @@ export default function AdminPanel() {
 
   async function login(e: React.FormEvent) {
     e.preventDefault()
-    if (!supabase) return
-
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: loginEmail.trim().toLowerCase(),
-        password: loginPassword
+      await getCsrfToken()
+      const data = await apiRequest<Row>('/admin/auth/login', {
+        method: 'POST',
+        body: { email: loginEmail.trim().toLowerCase(), password: loginPassword }
       })
-
-      if (error) {
-        setNotice('ورود انجام نشد؛ ایمیل تأییدشده و رمز عبور را بررسی کنید.')
-        return
-      }
-
+      setCsrfToken(data.admin?.csrf_token)
       setLoginPassword('')
+      setNotice('')
       await load()
     } catch (error) {
-      setNotice(`ارتباط با Supabase برقرار نشد: ${error instanceof Error ? error.message : String(error)}`)
+      setNotice(`ورود انجام نشد: ${errorText(error)}`)
     }
   }
 
+  async function logout() {
+    try {
+      await apiRequest('/admin/auth/logout', { method: 'POST' })
+    } catch {
+      // Ignore network errors on logout; the local session is cleared either way.
+    }
+    setSession(null)
+    setTab('dashboard')
+    setNotice('')
+    setCsrfToken(null)
+    getCsrfToken(true).catch(() => {})
+  }
+
   function editVehicle(v: Row) {
-    setDraft({ ...vehicleDefaults, ...v, year: v.year ?? '', price: v.price ?? '', technical_specs: v.technical_specs || [] })
+    setDraft({
+      ...vehicleDefaults,
+      ...v,
+      year: v.year ?? '',
+      price: v.price ?? '',
+      technical_specs: v.technical_specs || [],
+      gallery_json: v.gallery_json || []
+    })
     setEditing(v.id)
     setTab('vehicle-form')
   }
 
-  async function upload(file: File) {
+  async function upload(file: File): Promise<string | null> {
     const allowed = /^image\/(jpeg|png|webp|x-icon|vnd\.microsoft\.icon)$/
 
-    if (!supabase || !allowed.test(file.type) || file.size > 5 * 1024 * 1024) {
+    if (!allowed.test(file.type) || file.size > 5 * 1024 * 1024) {
       setNotice('فقط تصویر JPG، PNG، WebP یا آیکن تا ۵ مگابایت مجاز است.')
       return null
     }
 
     try {
-      const { data: userData, error: userError } = await supabase.auth.getUser()
-      if (userError) throw userError
-
-      const user = userData.user
-      if (!user) {
-        setNotice('نشست مدیر منقضی شده است؛ دوباره وارد شوید.')
-        return null
-      }
-
       let optimized: Blob = file
       let ext =
         file.type === 'image/x-icon' || file.type === 'image/vnd.microsoft.icon'
@@ -288,28 +280,19 @@ export default function AdminPanel() {
         }
       }
 
-      const path = `${user.id}/${crypto.randomUUID()}.${ext}`
-
-      const { error } = await supabase.storage
-        .from('negin-uploads')
-        .upload(path, optimized, {
-          contentType: optimized.type || file.type,
-          upsert: false,
-          cacheControl: '31536000'
-        })
-
-      if (error) throw error
-
-      return supabase.storage.from('negin-uploads').getPublicUrl(path).data.publicUrl
+      const formData = new FormData()
+      formData.append('file', optimized, `upload.${ext}`)
+      const data = await apiRequest<{ url: string }>('/admin/uploads', { method: 'POST', formData })
+      if (!data.url) throw new Error('نشانی تصویر دریافت نشد.')
+      return data.url
     } catch (error) {
-      setNotice(`بارگذاری تصویر ناموفق بود: ${error instanceof Error ? error.message : String(error)}`)
+      setNotice(`بارگذاری تصویر ناموفق بود: ${errorText(error)}`)
       return null
     }
   }
 
   async function saveVehicle(e: React.FormEvent) {
     e.preventDefault()
-    if (!supabase) return
 
     if (!String(draft.name || '').trim()) {
       setNotice('نام خودرو را وارد کنید.')
@@ -319,10 +302,9 @@ export default function AdminPanel() {
     setSaving(true)
 
     try {
-      const payload = {
+      const payload: Row = {
         ...draft,
         name: String(draft.name).trim(),
-        slug: draft.slug || slug(draft.name),
         year: draft.year ? Number(draft.year) : null,
         price: draft.price ? Number(draft.price) : null,
         engine_cc: draft.engine_cc ? Number(draft.engine_cc) : null,
@@ -335,15 +317,16 @@ export default function AdminPanel() {
         gallery_json: draft.gallery_json || []
       }
 
+      if (!payload.slug) payload.slug = slug(payload.name)
       delete payload.id
       delete payload.created_at
       delete payload.updated_at
 
-      const result = editing
-        ? await supabase.from('vehicles').update(payload).eq('id', editing)
-        : await supabase.from('vehicles').insert(payload)
-
-      if (result.error) throw result.error
+      if (editing) {
+        await apiRequest(`/admin/vehicles/${editing}`, { method: 'PATCH', body: payload })
+      } else {
+        await apiRequest('/admin/vehicles', { method: 'POST', body: payload })
+      }
 
       setNotice('خودرو با موفقیت ذخیره شد.')
       setDraft(vehicleDefaults)
@@ -351,46 +334,36 @@ export default function AdminPanel() {
       await load()
       setTab('vehicles')
     } catch (error) {
-      setNotice(`ذخیره خودرو ناموفق بود: ${error instanceof Error ? error.message : String(error)}`)
+      setNotice(`ذخیره خودرو ناموفق بود: ${errorText(error)}`)
     } finally {
       setSaving(false)
     }
   }
 
   async function removeVehicles(ids: string[]) {
-    if (!supabase || !ids.length || !confirm(`حذف ${ids.length} خودرو؟`)) return
-
-    const { error } = await supabase.from('vehicles').delete().in('id', ids)
-    setNotice(error?.message || 'حذف انجام شد.')
-    setSelected([])
-    await load()
-  }
-
-  // ذخیره تنظیمات هر بخش در ردیف متناظر جدول settings
-  async function saveSetting(key: string) {
-    if (!supabase) return
-
-    setSaving(true)
+    if (!ids.length || !confirm(`حذف ${ids.length} خودرو؟`)) return
 
     try {
-      const { error } = await supabase
-        .from('settings')
-        .upsert(
-          {
-            key,
-            value: settings[key],
-            updated_at: new Date().toISOString()
-          },
-          { onConflict: 'key' }
-        )
+      await apiRequest('/admin/vehicles/bulk-delete', { method: 'POST', body: { ids } })
+      setNotice('حذف انجام شد.')
+      setSelected([])
+      await load()
+    } catch (error) {
+      setNotice(`حذف ناموفق بود: ${errorText(error)}`)
+    }
+  }
 
-      if (error) throw error
-
+  async function saveSetting(key: string) {
+    setSaving(true)
+    try {
+      await apiRequest(`/admin/settings/${key}`, {
+        method: 'PUT',
+        body: { value: settings[key] ?? {} }
+      })
       setNotice('تنظیمات با موفقیت ذخیره شد.')
       await load()
     } catch (error) {
-      console.error(`[Negin Khodro] Saving ${key} settings failed:`, error)
-      setNotice(`ذخیره تنظیمات ناموفق بود: ${error instanceof Error ? error.message : String(error)}`)
+      setNotice(`ذخیره تنظیمات ناموفق بود: ${errorText(error)}`)
     } finally {
       setSaving(false)
     }
@@ -398,56 +371,45 @@ export default function AdminPanel() {
 
   async function saveAccount(e: React.FormEvent) {
     e.preventDefault()
-    if (!supabase || !session?.email) return
 
     if (!currentPassword) {
       setNotice('برای تغییر رمز، رمز فعلی را وارد کنید.')
       return
     }
-
-    const { error: verify } = await supabase.auth.signInWithPassword({
-      email: session.email,
-      password: currentPassword
-    })
-
-    if (verify) {
-      setNotice('رمز فعلی نادرست است.')
-      return
-    }
-
     if (nextPassword.length < 8) {
       setNotice('رمز جدید باید حداقل ۸ نویسه باشد.')
       return
     }
 
-    const { error } = await supabase.auth.updateUser({ password: nextPassword })
-    setNotice(error?.message || 'رمز تغییر کرد.')
-    setCurrentPassword('')
-    setNextPassword('')
+    try {
+      await apiRequest('/admin/account/password', {
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: nextPassword }
+      })
+      setNotice('رمز تغییر کرد.')
+      setCurrentPassword('')
+      setNextPassword('')
+    } catch (error) {
+      setNotice(errorText(error))
+    }
   }
 
   async function addTaxonomy(kind: 'brands' | 'categories') {
-    if (!supabase) return
-
     const name = kind === 'brands' ? brandName : categoryName
     if (!name.trim()) return
 
-    const { error } = await supabase.from(kind).insert({
-      name: name.trim(),
-      slug: slug(name)
-    })
-
-    setNotice(error?.message || 'ثبت شد.')
-
-    if (kind === 'brands') setBrandName('')
-    else setCategoryName('')
-
-    await load()
+    try {
+      await apiRequest(`/admin/${kind}`, { method: 'POST', body: { name: name.trim() } })
+      setNotice('ثبت شد.')
+      if (kind === 'brands') setBrandName('')
+      else setCategoryName('')
+      await load()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
   }
 
   async function removeTaxonomy(kind: 'brands' | 'categories', row: Row) {
-    if (!supabase) return
-
     const field = kind === 'brands' ? 'brand_id' : 'category_id'
 
     if (vehicles.some(v => v[field] === row.id)) {
@@ -457,34 +419,103 @@ export default function AdminPanel() {
 
     if (!confirm(`حذف «${row.name}»؟`)) return
 
-    const { error } = await supabase.from(kind).delete().eq('id', row.id)
-    setNotice(error?.message || 'حذف شد.')
-    await load()
+    try {
+      await apiRequest(`/admin/${kind}/${row.id}`, { method: 'DELETE' })
+      setNotice('حذف شد.')
+      await load()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
   }
 
   async function updateInquiry(id: string, patch: Row) {
-    if (!supabase) return
-
-    const { error } = await supabase.from('inquiries').update(patch).eq('id', id)
-    setNotice(error?.message || 'درخواست به‌روزرسانی شد.')
-    await load()
+    try {
+      await apiRequest(`/admin/inquiries/${id}`, { method: 'PATCH', body: patch })
+      setNotice('درخواست به‌روزرسانی شد.')
+      await load()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
   }
 
   async function removeInquiry(id: string) {
-    if (!supabase || !confirm('این درخواست برای همیشه حذف شود؟')) return
+    if (!confirm('این درخواست برای همیشه حذف شود؟')) return
 
-    const { error } = await supabase.from('inquiries').delete().eq('id', id)
-    setNotice(error?.message || 'درخواست حذف شد.')
-
-    if (!error) await load()
+    try {
+      await apiRequest(`/admin/inquiries/${id}`, { method: 'DELETE' })
+      setNotice('درخواست حذف شد.')
+      await load()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
   }
 
   async function updateVehicle(id: string, patch: Row) {
-    if (!supabase) return
+    try {
+      await apiRequest(`/admin/vehicles/${id}`, { method: 'PATCH', body: patch })
+      setNotice('خودرو به‌روزرسانی شد.')
+      await load()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
+  }
 
-    const { error } = await supabase.from('vehicles').update(patch).eq('id', id)
-    setNotice(error?.message || 'خودرو به‌روزرسانی شد.')
-    await load()
+  async function addAdmin(e: React.FormEvent) {
+    e.preventDefault()
+    try {
+      await apiRequest('/admin/admins', { method: 'POST', body: newAdmin })
+      setNotice('حساب مدیر ایجاد شد.')
+      setNewAdmin({ name: '', email: '', password: '', role: 'admin' })
+      await loadAdmins()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
+  }
+
+  async function updateAdmin(id: number, patch: Row) {
+    try {
+      await apiRequest(`/admin/admins/${id}`, { method: 'PATCH', body: patch })
+      setNotice('حساب مدیر به‌روزرسانی شد.')
+      if (id === session?.id) await load()
+      else await loadAdmins()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
+  }
+
+  async function removeAdmin(id: number, email: string) {
+    if (!confirm(`حساب مدیر «${email}» حذف شود؟`)) return
+    try {
+      await apiRequest(`/admin/admins/${id}`, { method: 'DELETE' })
+      setNotice('حساب مدیر حذف شد.')
+      await loadAdmins()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
+  }
+
+  async function createBackup() {
+    setBackupBusy(true)
+    try {
+      await apiRequest('/admin/backups', { method: 'POST' })
+      setNotice('بکاپ کامل پایگاه داده و فایل‌ها ساخته شد.')
+      await loadBackups()
+    } catch (error) {
+      setNotice(`ایجاد بکاپ ناموفق بود: ${errorText(error)}`)
+    } finally {
+      setBackupBusy(false)
+    }
+  }
+
+  async function removeBackup(name: string) {
+    if (!confirm(`فایل بکاپ «${name}» حذف شود؟`)) return
+    try {
+      await apiRequest(`/admin/backups/${encodeURIComponent(name)}`, { method: 'DELETE' })
+      setNotice('فایل بکاپ حذف شد.')
+      await loadBackups()
+    } catch (error) {
+      setNotice(errorText(error))
+    }
   }
 
   const uploadField = (key: string, label: string) => (
@@ -533,7 +564,7 @@ export default function AdminPanel() {
                 required
               />
             </label>
-            <button className="button" disabled={!supabase}>ورود امن</button>
+            <button className="button">ورود امن</button>
           </form>
           {notice && <p className="admin-notice" role="alert">{notice}</p>}
         </div>
@@ -541,14 +572,20 @@ export default function AdminPanel() {
     )
   }
 
-  const tabs = [
+  const canEditSettings = session.role === 'super_admin' || session.role === 'admin'
+  const canViewBackups = session.role === 'super_admin' || session.role === 'admin'
+  const canManageAdmins = session.role === 'super_admin'
+  const canDeleteInquiries = session.role === 'super_admin' || session.role === 'admin'
+
+  const tabs: [string, string][] = [
     ['dashboard', 'داشبورد'],
     ['vehicles', 'خودروها'],
     ['vehicle-form', editing ? 'ویرایش خودرو' : 'افزودن خودرو'],
     ['taxonomy', 'برندها و دسته‌ها'],
     ['inquiries', 'درخواست‌ها'],
-    ['settings', 'تنظیمات سایت'],
-    ['content', 'ویرایش محتوا'],
+    ...(canEditSettings ? [['settings', 'تنظیمات سایت'], ['content', 'ویرایش محتوا']] as [string, string][] : []),
+    ...(canViewBackups ? [['backups', 'پشتیبان‌گیری']] as [string, string][] : []),
+    ...(canManageAdmins ? [['admins', 'مدیران']] as [string, string][] : []),
     ['account', 'حساب مدیر']
   ]
 
@@ -559,11 +596,11 @@ export default function AdminPanel() {
           <div>
             <p className="eyebrow">NEGIN KHODRO</p>
             <h1>مدیریت نمایشگاه</h1>
-            <p>{session.email}</p>
+            <p>{session.email} · {roleLabels[session.role] || session.role}</p>
           </div>
           <div>
             <a className="button button-outline" href="/">نمایش سایت</a>{' '}
-            <button className="button button-outline" onClick={() => supabase?.auth.signOut()}>خروج</button>
+            <button className="button button-outline" onClick={logout}>خروج</button>
           </div>
         </header>
 
@@ -575,6 +612,8 @@ export default function AdminPanel() {
               onClick={() => {
                 setTab(k)
                 if (k === 'vehicle-form' && !editing) setDraft(vehicleDefaults)
+                if (k === 'admins') void loadAdmins()
+                if (k === 'backups') void loadBackups()
               }}
             >
               {n}
@@ -597,7 +636,7 @@ export default function AdminPanel() {
                 ['دسته‌بندی‌ها', categories.length],
                 ['درخواست‌های جدید', pending],
                 ['کل درخواست‌ها', inquiries.length],
-                ['حجم فایل‌های فهرست‌شده', `${(storageCount / 1024 / 1024).toFixed(1)} MB`]
+                ['حجم فایل‌های ذخیره‌شده', `${(storageCount / 1024 / 1024).toFixed(1)} MB`]
               ].map(([l, n]) => (
                 <div className="admin-stat" key={l}>
                   <strong>{n}</strong>
@@ -613,7 +652,9 @@ export default function AdminPanel() {
                 setTab('vehicle-form')
               }}>افزودن خودرو</button>
               <button className="button button-outline" onClick={() => setTab('taxonomy')}>افزودن برند</button>
-              <button className="button button-outline" onClick={() => setTab('settings')}>ویرایش صفحه اصلی</button>
+              {canEditSettings && (
+                <button className="button button-outline" onClick={() => setTab('settings')}>ویرایش صفحه اصلی</button>
+              )}
               <a className="button button-outline" href="/">مشاهده سایت</a>
             </div>
 
@@ -695,7 +736,10 @@ export default function AdminPanel() {
                         <input
                           type="number"
                           defaultValue={v.sort_order}
-                          onBlur={e => supabase?.from('vehicles').update({ sort_order: Number(e.target.value) }).eq('id', v.id).then(load)}
+                          onBlur={e => {
+                            const next = Number(e.target.value)
+                            if (next !== Number(v.sort_order)) void updateVehicle(v.id, { sort_order: next })
+                          }}
                         />
                       </td>
                       <td>
@@ -789,7 +833,7 @@ export default function AdminPanel() {
                   }}
                 />
                 {(draft.gallery_json || []).map((url: string, i: number) => (
-                  <span key={url}>
+                  <span key={`${url}-${i}`}>
                     <img src={url} alt="" width="65" loading="lazy" />
                     <button type="button" onClick={() => setDraft({
                       ...draft,
@@ -909,12 +953,16 @@ export default function AdminPanel() {
                       <td>
                         <input
                           defaultValue={i.admin_note || ''}
-                          onBlur={e => updateInquiry(i.id, { admin_note: e.target.value })}
+                          onBlur={e => {
+                            if (e.target.value !== (i.admin_note || '')) void updateInquiry(i.id, { admin_note: e.target.value })
+                          }}
                           placeholder="یادداشت داخلی"
                         />
                       </td>
                       <td>
-                        <button className="text-link" type="button" onClick={() => removeInquiry(i.id)}>حذف درخواست</button>
+                        {canDeleteInquiries && (
+                          <button className="text-link" type="button" onClick={() => removeInquiry(i.id)}>حذف درخواست</button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -924,7 +972,7 @@ export default function AdminPanel() {
           </section>
         )}
 
-        {(tab === 'settings' || tab === 'content') && (
+        {(tab === 'settings' || tab === 'content') && canEditSettings && (
           <section className="admin-card">
             <h2>{tab === 'settings' ? 'تنظیمات سایت' : 'ویرایش متن‌های سایت'}</h2>
 
@@ -1013,7 +1061,7 @@ export default function AdminPanel() {
                 })}
 
                 {key === 'content' && !Object.keys(settings.content || {}).length && (
-                  <p>محتوای اولیه یافت نشد؛ ابتدا مهاجرت‌های Supabase را اجرا کنید.</p>
+                  <p>محتوای اولیه یافت نشد؛ فایل database.sql را بررسی کنید.</p>
                 )}
 
                 <button className="button" onClick={() => saveSetting(key)} disabled={saving}>
@@ -1021,6 +1069,134 @@ export default function AdminPanel() {
                 </button>
               </div>
             ))}
+          </section>
+        )}
+
+        {tab === 'backups' && canViewBackups && (
+          <section className="admin-card">
+            <h2>پشتیبان‌گیری پایگاه داده و فایل‌ها</h2>
+            <p>
+              هر بکاپ یک فایل ZIP شامل دامپ کامل دیتابیس (<code>database.sql</code>) و همه تصاویر پوشه
+              <code> uploads</code> است. فایل‌ها در پوشه محافظت‌شده <code>_private/backups</code> ذخیره می‌شوند.
+            </p>
+            <div className="admin-actions">
+              <button className="button" onClick={createBackup} disabled={backupBusy}>
+                {backupBusy ? 'در حال ساخت بکاپ…' : 'ساخت بکاپ جدید'}
+              </button>
+              <button className="button button-outline" onClick={() => void loadBackups()}>بازخوانی فهرست</button>
+            </div>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr><th>نام فایل</th><th>تاریخ</th><th>حجم</th><th>عملیات</th></tr>
+                </thead>
+                <tbody>
+                  {backups.length === 0 && (
+                    <tr><td colSpan={4}>هنوز بکاپی ساخته نشده است.</td></tr>
+                  )}
+                  {backups.map(b => (
+                    <tr key={b.name}>
+                      <td dir="ltr">{b.name}</td>
+                      <td>{new Date(b.created_at).toLocaleString('fa-IR')}</td>
+                      <td>{(Number(b.size) / 1024 / 1024).toFixed(2)} MB</td>
+                      <td>
+                        <a className="text-link" href={`/api/admin/backups/${encodeURIComponent(b.name)}/download`}>دانلود</a> ·{' '}
+                        <button className="text-link" onClick={() => removeBackup(b.name)}>حذف</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {tab === 'admins' && canManageAdmins && (
+          <section className="admin-card">
+            <h2>مدیران و سطح دسترسی</h2>
+            <p>
+              مدیر ارشد: دسترسی کامل شامل مدیریت مدیران. مدیر: خودروها، تنظیمات، درخواست‌ها و بکاپ.
+              ویرایشگر: مدیریت خودروها، برندها و پیگیری درخواست‌ها.
+            </p>
+            <form className="admin-form" onSubmit={addAdmin}>
+              <label>
+                نام
+                <input value={newAdmin.name} onChange={e => setNewAdmin({ ...newAdmin, name: e.target.value })} />
+              </label>
+              <label>
+                ایمیل
+                <input type="email" required value={newAdmin.email} onChange={e => setNewAdmin({ ...newAdmin, email: e.target.value })} />
+              </label>
+              <label>
+                رمز عبور (حداقل ۸ نویسه)
+                <input type="password" minLength={8} required value={newAdmin.password} onChange={e => setNewAdmin({ ...newAdmin, password: e.target.value })} autoComplete="new-password" />
+              </label>
+              <label>
+                نقش
+                <select value={newAdmin.role} onChange={e => setNewAdmin({ ...newAdmin, role: e.target.value })}>
+                  {Object.entries(roleLabels).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+                </select>
+              </label>
+              <button className="button">افزودن مدیر</button>
+            </form>
+
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr><th>ایمیل</th><th>نام</th><th>نقش</th><th>وضعیت</th><th>رمز جدید</th><th>عملیات</th></tr>
+                </thead>
+                <tbody>
+                  {admins.map(a => (
+                    <tr key={a.id}>
+                      <td dir="ltr">{a.email}</td>
+                      <td>{a.name || '—'}</td>
+                      <td>
+                        <select
+                          value={a.role}
+                          disabled={a.id === session.id}
+                          onChange={e => updateAdmin(a.id, { role: e.target.value })}
+                        >
+                          {Object.entries(roleLabels).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+                        </select>
+                      </td>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={!!a.is_active}
+                          disabled={a.id === session.id}
+                          onChange={e => updateAdmin(a.id, { is_active: e.target.checked })}
+                        />
+                      </td>
+                      <td>
+                        <div className="admin-actions">
+                          <input
+                            type="password"
+                            minLength={8}
+                            placeholder="حداقل ۸ نویسه"
+                            value={newAdminPassword[a.id] || ''}
+                            onChange={e => setNewAdminPassword({ ...newAdminPassword, [a.id]: e.target.value })}
+                          />
+                          <button
+                            className="text-link"
+                            type="button"
+                            disabled={(newAdminPassword[a.id] || '').length < 8}
+                            onClick={async () => {
+                              await updateAdmin(a.id, { password: newAdminPassword[a.id] })
+                              setNewAdminPassword({ ...newAdminPassword, [a.id]: '' })
+                            }}
+                          >تغییر رمز</button>
+                        </div>
+                      </td>
+                      <td>
+                        {a.id !== session.id && (
+                          <button className="text-link" onClick={() => removeAdmin(a.id, a.email)}>حذف</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
 

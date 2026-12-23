@@ -79,14 +79,6 @@ const robots = isAdmin
   : (suppliedRobots || 'index,follow');
 
 const faviconType = 'image/svg+xml';
-let supabaseOrigin = '';
-try {
-  if (import.meta.env.PUBLIC_SUPABASE_URL) {
-    supabaseOrigin = new URL(import.meta.env.PUBLIC_SUPABASE_URL).origin;
-  }
-} catch {
-  supabaseOrigin = '';
-}
 ---
 
 <html lang="fa" dir="rtl">
@@ -95,14 +87,12 @@ try {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#111111" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    {supabaseOrigin && <link rel="preconnect" href={supabaseOrigin} crossorigin />}
-    {supabaseOrigin && <link rel="dns-prefetch" href={supabaseOrigin} />}
-
     <link
-      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="/fonts/vazirmatn-arabic-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
 
     <meta name="description" content={description} />
@@ -181,8 +171,6 @@ try {
     {!isAdmin && <FloatingActions />}
 
     <script>
-      import { supabase } from '../lib/supabase'
-
       const applySiteValues = (
         rows: { key: string; value: Record<string, unknown> }[]
       ) => {
@@ -312,25 +300,57 @@ try {
             ? values.social
             : {}
 
-        document.querySelectorAll<HTMLAnchorElement>('[data-social-link]').forEach(node => {
-          const network = node.dataset.socialLink || ''
+        const socialLabels: Record<string, string> = {
+          instagram: 'اینستاگرام',
+          telegram: 'تلگرام',
+          youtube: 'یوتیوب',
+          x: 'ایکس',
+        }
 
+        // Links are created only for networks that have a configured URL, so the
+        // page never contains empty anchors that search engines cannot crawl.
+        const setSocialLink = (network: string, url: string | null) => {
+          const anchor = document.querySelector<HTMLAnchorElement>(
+            `[data-social-link="${network}"]`
+          )
+          const placeholder = document.querySelector<HTMLElement>(
+            `[data-social-placeholder="${network}"]`
+          )
+
+          if (url) {
+            if (anchor) {
+              anchor.href = url
+              anchor.hidden = false
+              anchor.removeAttribute('aria-hidden')
+            } else if (placeholder) {
+              const link = document.createElement('a')
+              link.dataset.socialLink = network
+              link.href = url
+              link.target = '_blank'
+              link.rel = 'noopener noreferrer'
+              link.textContent =
+                placeholder.dataset.socialLabel || socialLabels[network] || network
+              placeholder.replaceWith(link)
+            }
+          } else if (anchor) {
+            const holder = document.createElement('span')
+            holder.dataset.socialPlaceholder = network
+            holder.dataset.socialLabel =
+              socialLabels[network] || anchor.textContent || ''
+            holder.hidden = true
+            anchor.replaceWith(holder)
+          } else if (placeholder) {
+            placeholder.hidden = true
+          }
+        }
+
+        for (const network of ['instagram', 'telegram', 'youtube', 'x']) {
           const input =
             socialSettings[network] ||
             (network === 'instagram' ? values.contact?.instagram : '')
 
-          const url = resolveSocialUrl(network, input)
-
-          if (url) {
-            node.href = url
-            node.hidden = false
-            node.removeAttribute('aria-hidden')
-          } else {
-            node.removeAttribute('href')
-            node.hidden = true
-            node.setAttribute('aria-hidden', 'true')
-          }
-        })
+          setSocialLink(network, resolveSocialUrl(network, input))
+        }
 
         const assets = values.assets || {}
 
@@ -383,7 +403,8 @@ try {
           if (og) og.content = socialImageUrl
         }
 
-        const logoUrl = safePublicUrl(assets.logo)
+        const logoUrl =
+          safePublicUrl(assets.logo_thumb) || safePublicUrl(assets.logo)
 
         if (logoUrl) {
           document.querySelectorAll<HTMLElement>('.brand-mark').forEach(mark => {
@@ -417,52 +438,49 @@ try {
         }
       }
 
-      if (supabase && !location.pathname.startsWith('/modiriyat')) {
+      if (!location.pathname.startsWith('/modiriyat')) {
+        const applySettings = (settings: Record<string, unknown>) => {
+          if (!settings || typeof settings !== 'object') return
+          const rows = Object.entries(settings).map(([key, value]) => ({
+            key,
+            value: (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+          }))
+          applySiteValues(rows)
+        }
+
         let cachedAt = 0
 
         try {
-          const cached = sessionStorage.getItem(
-            'negin-public-site-settings-v5'
-          )
+          const cached = localStorage.getItem('negin-public-site-settings-v6')
 
           if (cached) {
             const parsed = JSON.parse(cached)
-            const rows = Array.isArray(parsed) ? parsed : parsed.rows
-
-            if (Array.isArray(rows)) applySiteValues(rows)
-
-            cachedAt = parsed.at || 0
+            if (parsed && parsed.settings) applySettings(parsed.settings)
+            cachedAt = parsed?.at || 0
           }
         } catch {}
 
-        if (Date.now() - cachedAt > 5000) {
-          supabase
-            .from('settings')
-            .select('key,value')
-            .in('key', [
-              'identity',
-              'assets',
-              'content',
-              'contact',
-              'social',
-              'footer',
-              'homepage',
-              'floating'
-            ])
-            .then(({ data }) => {
-              if (data) {
-                applySiteValues(data)
+        if (Date.now() - cachedAt > 30_000) {
+          fetch('/api/public/settings', {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+            cache: 'no-store'
+          })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((data) => {
+              if (data?.settings) {
+                applySettings(data.settings)
 
                 try {
-                  sessionStorage.setItem(
-                    'negin-public-site-settings-v5',
-                    JSON.stringify({
-                      rows: data,
-                      at: Date.now()
-                    })
+                  localStorage.setItem(
+                    'negin-public-site-settings-v6',
+                    JSON.stringify({ settings: data.settings, at: Date.now() })
                   )
                 } catch {}
               }
+            })
+            .catch(() => {
+              // Static defaults in the HTML remain visible when the API is unreachable.
             })
         }
       }

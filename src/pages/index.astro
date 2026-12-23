@@ -144,7 +144,7 @@ import SiteLayout from '../layouts/SiteLayout.astro';
   </section>
 
   <script>
-    import { supabase } from '../lib/supabase';
+    import { apiRequest, getCsrfToken } from '../lib/api';
     import { getPublicVehicles } from '../lib/public-vehicles';
     import { escapeHtml, renderVehicleCardMarkup } from '../lib/vehicle-markup';
 
@@ -246,14 +246,6 @@ import SiteLayout from '../layouts/SiteLayout.astro';
       success.hidden = true;
       errorBox.hidden = true;
 
-      if (!supabase) {
-        errorBox.textContent =
-          'اتصال پایگاه داده در دسترس نیست. لطفاً بعداً تلاش کنید یا تلفنی تماس بگیرید.';
-
-        errorBox.hidden = false;
-        return;
-      }
-
       if (
         name.length < 2 ||
         phone.length < 7 ||
@@ -274,17 +266,17 @@ import SiteLayout from '../layouts/SiteLayout.astro';
       }
 
       try {
-        const { error } = await supabase
-          .from('inquiries')
-          .insert({
+        await getCsrfToken();
+        await apiRequest('/public/inquiries', {
+          method: 'POST',
+          body: {
             name,
             phone,
-            vehicle_name: vehicleName || null,
+            vehicle_name: vehicleName,
             message,
-            status: 'pending',
-          });
-
-        if (error) throw error;
+            website: String(formData.get('website') || ''),
+          },
+        });
 
         form.reset();
 
@@ -295,8 +287,9 @@ import SiteLayout from '../layouts/SiteLayout.astro';
       } catch (error) {
         console.error('Inquiry submission failed:', error);
 
-        errorBox.textContent =
-          'ارسال درخواست انجام نشد. لطفاً دوباره تلاش کنید یا با ما تماس بگیرید.';
+        errorBox.textContent = error instanceof Error && error.message
+          ? error.message
+          : 'ارسال درخواست انجام نشد. لطفاً دوباره تلاش کنید یا با ما تماس بگیرید.';
 
         errorBox.hidden = false;
       } finally {

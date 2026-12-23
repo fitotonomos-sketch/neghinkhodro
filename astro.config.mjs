@@ -29,6 +29,8 @@ export default defineConfig({
   },
   build: {
     assets: '_astro',
+    // Inline the small site stylesheet so first render does not wait for a CSS request.
+    inlineStylesheets: 'always',
   },
   devToolbar: {
     enabled: false,
