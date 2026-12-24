@@ -34,7 +34,7 @@ export function renderVehicleCardMarkup(vehicle: PublicVehicle, featured = false
   const name = [vehicle.name, vehicle.model].filter(Boolean).join(' ');
   const slug = encodeURIComponent(String(vehicle.slug || ''));
   const href = `/vehicle/${slug}/`;
-  const image = safeHref(vehicle.image_card || vehicle.image);
+  const image = safeHref(vehicle.image);
   const imageAlt = vehicle.image_alt || `${name}، نمای بیرونی ${vehicle.color || ''}`;
   const mileage = Number(vehicle.mileage || 0);
   const shortSpecs = [
@@ -92,9 +92,9 @@ function display(value: unknown): string {
 }
 
 function faNumber(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '—'
-    : new Intl.NumberFormat('fa-IR').format(Number(value));
+  if (value === null || value === undefined || value === '') return '—';
+  const num = Number(value);
+  return Number.isFinite(num) ? new Intl.NumberFormat('fa-IR').format(num) : '—';
 }
 
 function makeSpecs(items: Array<[string, unknown]>) {
@@ -118,7 +118,6 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   const priceText = formatPublicPrice(vehicle.price, vehicle.price_visible);
   const priceVisible = vehicle.price_visible !== false && Number(vehicle.price) > 0;
   const gallery = Array.isArray(vehicle.gallery) ? vehicle.gallery : [];
-  const galleryCards = Array.isArray(vehicle.gallery_cards) ? vehicle.gallery_cards : [];
   const technicalSpecs = Array.isArray(vehicle.technical_specs) ? vehicle.technical_specs : [];
   const year = vehicle.year ? faNumber(vehicle.year) : '—';
   const relatedMarkup = related.length
@@ -132,8 +131,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   const galleryMarkup = gallery.length
     ? `<div class="vehicle-gallery" aria-label="گالری تصاویر خودرو">${gallery.map((item, index) => {
         const url = safeHref(item);
-        const thumb = safeHref(galleryCards[index] || item);
-        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" width="1264" height="848" /></a>`;
+        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" width="1264" height="848" /></a>`;
       }).join('')}</div>`
     : '';
 
@@ -155,7 +153,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
     </div>
   </section>
   <section class="section vehicle-detail-section" id="vehicle-details" aria-labelledby="vehicle-title">
-    <div class="container detail-grid"><main class="detail-main">
+    <div class="container detail-grid"><div class="detail-main">
       <div class="detail-media-shell"><div class="detail-photo"><img src="${escapeHtml(image)}" alt="${escapeHtml(vehicle.image_alt || `${vehicleTitle}، نمای بیرونی ${vehicle.color || ''}`)}" width="1264" height="848" fetchpriority="high" decoding="async" />
         <span class="detail-photo-caption">NEGIN KHODRO / VEHICLE SHOWCASE</span></div>${galleryMarkup}</div>
       <section class="section-tight vehicle-spec-section" id="vehicle-specifications" aria-labelledby="specifications-title">
@@ -171,7 +169,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
         <p>${escapeHtml(vehicle.description || 'برای دریافت توضیحات تکمیلی این خودرو با کارشناسان نگین خودرو تماس بگیرید.')}</p>
         <p>برای دریافت گزارش کارشناسی، هماهنگی بازدید یا آگاهی از جزئیات بیشتر، مشاوران نگین خودرو آماده پاسخ‌گویی هستند.</p>
       </section>${additionalSpecs}
-    </main>
+    </div>
     <aside class="detail-summary" aria-label="خلاصه و درخواست مشاوره خودرو">
       <div class="summary-topline"><span class="summary-kicker">NEGIN SELECTED</span>${vehicle.status ? `<span class="summary-status">${escapeHtml(vehicle.status)}</span>` : ''}</div>
       <h2>${escapeHtml(vehicleTitle)}</h2>${vehicle.trim ? `<p class="detail-trim">${escapeHtml(vehicle.trim)}</p>` : ''}
@@ -180,8 +178,8 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
       <div class="summary-stat"><span>سال ساخت</span><strong>${escapeHtml(year)}</strong></div>
       <div class="summary-stat"><span>گیربکس</span><strong>${escapeHtml(display(vehicle.transmission))}</strong></div>
       <div class="summary-stat"><span>سوخت</span><strong>${escapeHtml(display(vehicle.fuel))}</strong></div>
-      <a class="button summary-primary-action" href="/#contact-inquiry">درخواست مشاوره و بازدید <span aria-hidden="true">←</span></a>
-      <a class="button button-outline summary-secondary-action" href="/contact/" data-setting-href="contact.whatsapp" target="_blank" rel="noopener noreferrer">گفت‌وگو در واتس‌اپ</a>
+      <a class="button summary-primary-action" href="/?vehicle=${encodeURIComponent(vehicleTitle)}#contact-inquiry">درخواست مشاوره و بازدید <span aria-hidden="true">←</span></a>
+      <a class="button button-outline summary-secondary-action" href="/contact/" data-setting-href="contact.whatsapp">گفت‌وگو در واتس‌اپ</a>
       <p class="form-help">قیمت نهایی و شرایط معامله پس از هماهنگی با مشاور فروش اعلام می‌شود.</p>
       <div class="summary-trust-note"><span aria-hidden="true">✦</span> همراهی تخصصی در انتخاب و خرید خودرو</div>
     </aside></div>
@@ -199,8 +197,8 @@ export function renderVehicleJsonLd(vehicle: PublicVehicle, canonicalUrl: string
     vehicleModelDate: vehicle.year ? String(vehicle.year) : undefined,
     image: vehicle.image || undefined,
     description: vehicle.description || undefined,
-    mileageFromOdometer: vehicle.mileage !== null && vehicle.mileage !== undefined && vehicle.mileage !== ''
-      ? { '@type': 'QuantitativeValue', value: vehicle.mileage, unitCode: 'KMT' }
+    mileageFromOdometer: vehicle.mileage !== null && vehicle.mileage !== undefined && vehicle.mileage !== '' && Number.isFinite(Number(vehicle.mileage))
+      ? { '@type': 'QuantitativeValue', value: Number(vehicle.mileage), unitCode: 'KMT' }
       : undefined,
     fuelType: vehicle.fuel || undefined,
     vehicleTransmission: vehicle.transmission || undefined,

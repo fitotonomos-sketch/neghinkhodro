@@ -23,14 +23,19 @@ export default defineConfig({
   site: siteUrl,
   output: 'static',
   trailingSlash: 'always',
+  server: {
+    host: '0.0.0.0',
+    port: 3000,
+  },
   integrations: [react()],
   vite: {
     plugins: [tailwindcss()],
+    server: {
+      allowedHosts: true,
+    },
   },
   build: {
     assets: '_astro',
-    // Inline the small site stylesheet so first render does not wait for a CSS request.
-    inlineStylesheets: 'always',
   },
   devToolbar: {
     enabled: false,

@@ -49,6 +49,7 @@
           .slice(0, 3);
 
         root.innerHTML = renderVehicleDetailMarkup(vehicle, related);
+        window.dispatchEvent(new Event('negin:content-updated'));
 
         const vehicleTitle = [vehicle.name, vehicle.model].filter(Boolean).join(' ');
         const title = `${vehicle.seo_title || vehicleTitle} | نگین خودرو`;
@@ -81,7 +82,7 @@
         jsonLd.textContent = renderVehicleJsonLd(vehicle, canonical);
       } catch (error) {
         console.error('[Negin Khodro] Live vehicle refresh failed:', error);
-        // Existing server-rendered content remains visible if the API is temporarily unavailable.
+        // Existing prerendered content remains visible if Supabase is temporarily unavailable.
         if (root.dataset.hasInitial !== 'true') {
           root.innerHTML = `<section class="section"><div class="container empty-state"><h1>بارگذاری اطلاعات خودرو ممکن نشد</h1><p>اتصال به پایگاه داده موقتاً در دسترس نیست. لطفاً چند لحظه بعد دوباره تلاش کنید.</p><a class="button" href="/vehicles/">بازگشت به فهرست خودروها</a></div></section>`;
         }

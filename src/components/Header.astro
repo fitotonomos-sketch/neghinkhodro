@@ -1,4 +1,4 @@
-﻿---
+---
 const links = [
   { href: '/', label: 'خانه', copy: 'nav.home' },
   { href: '/vehicles/', label: 'خودروها', copy: 'nav.vehicles' },
@@ -6,6 +6,9 @@ const links = [
   { href: '/guide/', label: 'راهنمای خرید', copy: 'nav.guide' },
   { href: '/contact/', label: 'تماس با ما', copy: 'nav.contact' },
 ];
+const currentPath = Astro.url.pathname;
+const isActive = (href: string) =>
+  href === '/' ? currentPath === '/' : currentPath.startsWith(href);
 ---
 <header class="site-header">
   <div class="container header-inner">
@@ -14,7 +17,15 @@ const links = [
       <span><span class="brand-name" data-setting="identity.title">نگین خودرو</span><span class="brand-subtitle" data-setting="identity.tagline">NEGIN KHODRO</span></span>
     </a>
     <nav class="main-nav" id="main-navigation" aria-label="منوی اصلی">
-      {links.map((link) => <a href={link.href} data-copy={link.copy}>{link.label}</a>)}
+      {links.map((link) => (
+        <a
+          href={link.href}
+          data-copy={link.copy}
+          aria-current={isActive(link.href) ? 'page' : undefined}
+        >
+          {link.label}
+        </a>
+      ))}
     </nav>
     <div class="header-actions">
       <a class="header-phone" href="tel:+982188714070" data-setting="contact.phone" data-setting-href="contact.phone" dir="ltr">۰۲۱ ۸۸۷۱ ۴۰۷۰</a>
@@ -28,11 +39,35 @@ const links = [
   </div>
 </header>
 <script>
+  const header = document.querySelector<HTMLElement>('.site-header');
   const menuButton = document.querySelector<HTMLButtonElement>('.mobile-menu');
   const navigation = document.querySelector<HTMLElement>('#main-navigation');
+
+  const setMenuOpen = (open: boolean) => {
+    if (!menuButton || !navigation) return;
+    menuButton.setAttribute('aria-expanded', String(open));
+    menuButton.setAttribute('aria-label', open ? 'بستن منو' : 'باز کردن منو');
+    navigation.classList.toggle('is-open', open);
+  };
+
   menuButton?.addEventListener('click', () => {
     const open = menuButton.getAttribute('aria-expanded') === 'true';
-    menuButton.setAttribute('aria-expanded', String(!open));
-    navigation?.classList.toggle('is-open', !open);
+    setMenuOpen(!open);
+  });
+
+  navigation?.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => setMenuOpen(false));
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!header || menuButton?.getAttribute('aria-expanded') !== 'true') return;
+    if (!header.contains(event.target as Node)) setMenuOpen(false);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menuButton?.getAttribute('aria-expanded') === 'true') {
+      setMenuOpen(false);
+      menuButton.focus();
+    }
   });
 </script>

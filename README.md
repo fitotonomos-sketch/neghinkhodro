@@ -1,44 +1,70 @@
 # نگین خودرو | Negin Khodro
 
-وب‌سایت نمایشگاه نگین خودرو با **فرانت‌اند استاتیک (Astro + React + Tailwind)** و **بک‌اند PHP خالص + MySQL 8**، آماده میزبانی روی هاست اشتراکی لینوکس (Apache) بدون Node.js، Composer، SSH یا Supabase.
+وب‌سایت نمایشگاه نگین خودرو با Astro، React، Tailwind CSS و Supabase؛ آماده انتشار روی هاست لینوکس اشتراکی Apache.
 
-## معماری
+## معماری نسخه هاست اشتراکی
 
-- **فرانت‌اند استاتیک:** صفحه اصلی، فهرست خودروها، صفحات محتوایی و پوسته پنل مدیریت در زمان Build به HTML/CSS/JS تبدیل می‌شوند. موجودی خودروها و تنظیمات از APIهای PHP خوانده می‌شوند.
-- **بک‌اند PHP خالص:** نقطه ورود واحد `api/index.php` برای همه APIها؛ کتابخانه‌های خصوصی در `_private/lib/`؛ بدون هیچ وابستگی Composer.
-- **صفحات خودرو:** مسیر `/vehicle/<slug>/` با Apache Rewrite به `vehicle.php` می‌رسد؛ محتوای کامل، عنوان، توضیحات، Canonical، Open Graph و JSON-LD از MySQL تولید می‌شود و افزودن/ویرایش خودرو نیازی به Build مجدد ندارد.
-- **Sitemap:** `sitemap.php` نقشه سایت زنده را از MySQL می‌سازد.
-- **احراز هویت:** نشست PHP با کوکی امن، CSRF، محدودیت تلاش ورود و سه نقش `super_admin` / `admin` / `editor`.
-- **فایل‌ها:** تصاویر آپلودی در `public_html/uploads/` ذخیره می‌شوند (اجرای PHP در آن مسدود است).
-- **بکاپ:** ZIP شامل دامپ کامل دیتابیس + فایل‌های `uploads` با PHP خالص؛ قابل اجرا از پنل مدیریت یا Cron Job.
-- **انتقال Supabase:** ابزار یک‌باره در نصب‌کننده/API/CLI برای انتقال داده‌ها و دانلود تصاویر از Supabase Storage.
+این نسخه با `output: static` ساخته می‌شود. صفحات اصلی، محتوا، پنل مدیریت و فایل‌های JavaScript/CSS به HTML و Assetهای عادی تبدیل می‌شوند. سرور هاست فقط فایل‌ها را ارائه می‌کند و نیازی به Node.js دائمی، PM2، Passenger یا Render Web Service ندارد.
 
-## ساختار پروژه (توسعه)
+داده‌های کاتالوگ در زمان بازدید از Supabase خوانده می‌شوند:
 
-```
-src/                    کد فرانت‌اند Astro/React
-public/                 فایل‌های استاتیک و .htaccess ریشه
-backend/                بک‌اند PHP، SQL، نصب‌کننده، لایه‌ها (در Build داخل dist کپی می‌شود)
-scripts/                اعتبارسنجی Build، آماده‌سازی dist و ساخت ZIP
-tests/                  تست دود API و سرور شبیه‌سازی Supabase
-INSTALL.md              راهنمای کامل نصب، امنیت، بکاپ و انتقال داده
-```
+- ویترین و فهرست خودروها بدون Build مجدد به‌روز می‌شوند.
+- جزئیات خودروهای موجود در زمان Build به‌صورت HTML مستقل با متادیتای اولیه و JSON-LD ساخته می‌شوند.
+- Slug خودروهای تازه از طریق Rewrite آپاچی به `vehicle.php` می‌رسد. PHP متادیتای اختصاصی را برای خزنده‌ها تولید می‌کند و مرورگر محتوای جزئیات را از Supabase تازه‌سازی می‌کند.
+- `sitemap.php` نقشه سایت زنده را از Supabase تولید می‌کند.
 
-## ساخت (فقط روی کامپیوتر توسعه)
+## فناوری‌ها
 
-```bash
-cp .env.example .env     # PUBLIC_SITE_URL=https://your-domain.com
+- Astro 5 و React 19
+- Tailwind CSS 4
+- Supabase Auth، PostgreSQL و Storage
+- Apache `.htaccess` برای مسیرهای خودروهای جدید
+- PHP 8+ فقط برای Metadata Bridge و Sitemap زنده
+
+## ساخت محلی در Windows PowerShell
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
 npm ci
-npm run build            # dist/ آماده آپلود + بک‌اند PHP
-npm run package          # release/*.zip
+npm run build
 ```
 
-## استقرار
+فایل `.env` را با مقادیر واقعی تکمیل کنید:
 
-راهنمای کامل در [INSTALL.md](INSTALL.md) است. خلاصه: محتوای `public_html` بسته را در `public_html` هاست آپلود کنید، یک بار `/install.php` را در مرورگر اجرا کنید، سپس `install.php` را حذف کنید و کرون بکاپ را تنظیم کنید.
-
-## تست‌ها (محیط توسعه)
-
-```bash
-node tests/api-smoke.mjs   # نیازمند سرور PHP در حال اجرا و نصب تازه با admin@test.local
+```dotenv
+PUBLIC_SITE_URL=https://neghinkhodro.com
+PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+PUBLIC_SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_OR_PUBLISHABLE_KEY
 ```
+
+از کلید عمومی `anon` یا `publishable` استفاده کنید. استفاده از `service_role` یا `sb_secret_` در این معماری ممنوع است. اسکریپت پس از Build، متغیرها را اعتبارسنجی می‌کند، فایل‌های Apache را به خروجی کپی می‌کند و فایل پیکربندی محافظت‌شده PHP را در `dist/_private/` می‌سازد.
+
+## انتشار روی هاست
+
+محتوای پوشه `dist/` را مستقیماً در `public_html/` آپلود کنید. هاست باید Apache با `mod_rewrite`، فایل `.htaccess` و PHP 8+ داشته باشد. برای تولید زنده Sitemap و metadata خودروهای تازه، PHP cURL یا `allow_url_fopen` نیز لازم است.
+
+راهنمای کامل در [`HOSTING-README.md`](./HOSTING-README.md) قرار دارد.
+
+## مسیرهای اصلی
+
+- `/` صفحه اصلی
+- `/vehicles/` موجودی و فیلتر خودروها
+- `/vehicle/<slug>/` جزئیات هر خودرو
+- `/modiriyat/` پنل مدیریت
+- `/sitemap.xml` نقشه سایت زنده
+- `/robots.txt` دستورهای خزنده‌ها
+- `/healthz.json` فایل بررسی استاتیک
+
+## Supabase و داده‌ها
+
+ساختار فعلی دیتابیس، جدول‌های `admins`، `brands`، `categories`، `vehicles`، `inquiries` و `settings`، احراز هویت و Bucket تصاویر حفظ شده‌اند. این نسخه برای تغییر هاست، Migration جدیدی به دیتابیس تحمیل نمی‌کند.
+
+Migrationهای پوشه `supabase/migrations` را فقط در پروژه تازه به ترتیب اجرا کنید. در پروژه موجود، Migrationهای اجراشده را دوباره اجرا نکنید. Policyهای موجود باید دسترسی عمومی به خودروهای فعال و دسترسی مدیریتی را از طریق RLS کنترل کنند.
+
+## نکات انتشار
+
+- آپدیت موجودی، ایجاد خودرو، ویرایش اطلاعات و انتشار/عدم انتشار از پنل مدیریت، زنده و بدون Build است.
+- برای تغییر کد، طراحی یا محتوای ثابت سایت، Build و آپلود دوباره خروجی `dist/` لازم است.
+- HTML خودروهایی که از قبل هنگام Build تولید شده‌اند، متادیتای کامل اولیه دارند؛ برای Slugهای جدید، PHP متادیتا را در زمان درخواست تولید می‌کند.
+- کلید Supabase در خروجی JavaScript عمومی است؛ امنیت بر اساس کلید پنهان نیست و به RLS/GRANTهای پایگاه داده متکی است.

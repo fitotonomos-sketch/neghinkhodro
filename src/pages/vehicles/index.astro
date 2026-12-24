@@ -65,9 +65,30 @@ import SiteLayout from '../../layouts/SiteLayout.astro';
     const filterKeys = ['search', 'brand', 'category', 'year_from', 'year_to', 'price_from', 'price_to', 'status', 'fuel', 'transmission', 'drivetrain', 'condition', 'mileage_from', 'mileage_to'];
     const initial = new URLSearchParams(location.search);
 
+    const normalizeSearch = (input: string) =>
+      input
+        .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+        .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+        .replace(/[يی]/g, 'ی')
+        .replace(/[كک]/g, 'ک')
+        .toLocaleLowerCase('fa')
+        .trim();
+
+    const parseFilterNumber = (raw: string) => {
+      const normalized = raw
+        .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+        .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+        .replace(/[^0-9.-]/g, '');
+      if (!normalized) return null;
+      const num = Number(normalized);
+      return Number.isFinite(num) ? num : null;
+    };
+
     function addOptions(select: HTMLSelectElement | null, values: string[]) {
       if (!select) return;
+      const existing = new Set(Array.from(select.options).map((opt) => opt.value));
       for (const value of values) {
+        if (!value || value === '—' || existing.has(value)) continue;
         const option = document.createElement('option');
         option.value = value;
         option.textContent = value;
@@ -83,6 +104,11 @@ import SiteLayout from '../../layouts/SiteLayout.astro';
 
       addOptions(brandSelect, [...new Set(vehicles.map((vehicle) => vehicle.brand).filter(Boolean))].sort());
       addOptions(categorySelect, [...new Set(vehicles.map((vehicle) => vehicle.category).filter(Boolean))].sort());
+      addOptions(document.querySelector<HTMLSelectElement>('[data-filter="status"]'), [...new Set(vehicles.map((vehicle) => vehicle.status).filter(Boolean))]);
+      addOptions(document.querySelector<HTMLSelectElement>('[data-filter="fuel"]'), [...new Set(vehicles.map((vehicle) => vehicle.fuel).filter(Boolean))]);
+      addOptions(document.querySelector<HTMLSelectElement>('[data-filter="transmission"]'), [...new Set(vehicles.map((vehicle) => vehicle.transmission).filter(Boolean))]);
+      addOptions(document.querySelector<HTMLSelectElement>('[data-filter="drivetrain"]'), [...new Set(vehicles.map((vehicle) => vehicle.drivetrain).filter(Boolean))]);
+      addOptions(document.querySelector<HTMLSelectElement>('[data-filter="condition"]'), [...new Set(vehicles.map((vehicle) => vehicle.condition).filter(Boolean))]);
 
       const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-vehicle-card]'));
       controls.forEach((input) => {
@@ -93,9 +119,17 @@ import SiteLayout from '../../layouts/SiteLayout.astro';
 
       const apply = () => {
         const values = Object.fromEntries(controls.map((control) => [control.dataset.filter || '', control.value.trim()]));
+        const searchTerm = normalizeSearch(values.search || '');
+        const yearFrom = parseFilterNumber(values.year_from || '');
+        const yearTo = parseFilterNumber(values.year_to || '');
+        const priceFrom = parseFilterNumber(values.price_from || '');
+        const priceTo = parseFilterNumber(values.price_to || '');
+        const mileageFrom = parseFilterNumber(values.mileage_from || '');
+        const mileageTo = parseFilterNumber(values.mileage_to || '');
+        const hasPriceFilter = priceFrom !== null || priceTo !== null;
+
         const filtered = cards.filter((card) => {
-          const text = (values.search || '').toLocaleLowerCase('fa');
-          const matchText = !text || (card.dataset.name || '').toLocaleLowerCase('fa').includes(text);
+          const matchText = !searchTerm || normalizeSearch(card.dataset.name || '').includes(searchTerm);
           const matchBrand = !values.brand || card.dataset.brand === values.brand;
           const matchCategory = !values.category || card.dataset.category === values.category;
           const year = Number(card.dataset.year);
@@ -103,20 +137,19 @@ import SiteLayout from '../../layouts/SiteLayout.astro';
           const hasVisiblePrice = priceRaw !== '' && Number.isFinite(Number(priceRaw));
           const price = hasVisiblePrice ? Number(priceRaw) / 1000000 : null;
           const mileage = Number(card.dataset.mileage);
-          const hasPriceFilter = !!values.price_from || !!values.price_to;
           return matchText && matchBrand && matchCategory &&
-            (!values.year_from || year >= Number(values.year_from)) &&
-            (!values.year_to || year <= Number(values.year_to)) &&
+            (yearFrom === null || year >= yearFrom) &&
+            (yearTo === null || year <= yearTo) &&
             (!hasPriceFilter || (hasVisiblePrice &&
-              (!values.price_from || price! >= Number(values.price_from)) &&
-              (!values.price_to || price! <= Number(values.price_to)))) &&
+              (priceFrom === null || price! >= priceFrom) &&
+              (priceTo === null || price! <= priceTo))) &&
             (!values.status || card.dataset.status === values.status) &&
             (!values.fuel || card.dataset.fuel === values.fuel) &&
             (!values.transmission || card.dataset.transmission === values.transmission) &&
             (!values.drivetrain || card.dataset.drivetrain === values.drivetrain) &&
             (!values.condition || card.dataset.condition === values.condition) &&
-            (!values.mileage_from || mileage >= Number(values.mileage_from)) &&
-            (!values.mileage_to || mileage <= Number(values.mileage_to));
+            (mileageFrom === null || mileage >= mileageFrom) &&
+            (mileageTo === null || mileage <= mileageTo);
         });
 
         const sortMode = sort?.value || 'newest';
@@ -141,7 +174,7 @@ import SiteLayout from '../../layouts/SiteLayout.astro';
         cards.forEach((card) => { card.hidden = true; });
         filtered.forEach((card) => { card.hidden = false; grid.appendChild(card); });
         if (count) count.textContent = new Intl.NumberFormat('fa-IR').format(filtered.length);
-        if (empty) empty.hidden = filtered.length > 0;
+        if (empty) empty.hidden = cards.length === 0 || filtered.length > 0;
         const params = new URLSearchParams();
         filterKeys.forEach((key) => { if (values[key]) params.set(key, values[key]); });
         if (sort && sort.value !== 'newest') params.set('sort', sort.value);

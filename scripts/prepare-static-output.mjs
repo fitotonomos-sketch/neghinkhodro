@@ -1,100 +1,89 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Copies the plain PHP backend (API, private libs, installer, SQL, .htaccess files)
-// into dist/ so the built folder is a complete upload package for public_html.
-
 const root = process.cwd();
 const dist = path.join(root, 'dist');
-const backend = path.join(root, 'backend');
 
-function copyRecursive(source, target, filter = () => true) {
-  const stat = fs.statSync(source);
-  if (stat.isDirectory()) {
-    fs.mkdirSync(target, { recursive: true });
-    for (const entry of fs.readdirSync(source)) {
-      const from = path.join(source, entry);
-      const to = path.join(target, entry);
-      if (!filter(from, entry)) continue;
-      copyRecursive(from, to, filter);
+function readEnvFile() {
+  const values = {};
+  const envPath = path.join(root, '.env');
+  if (!fs.existsSync(envPath)) return values;
+
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const match = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+    if (!match) continue;
+    let value = match[2].trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
     }
-    return;
+    values[match[1]] = value;
   }
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.copyFileSync(source, target);
+  return values;
+}
+
+const fileEnv = readEnvFile();
+const getValue = (key, fallback = '') => String(process.env[key] || fileEnv[key] || fallback).trim();
+const siteUrl = getValue('PUBLIC_SITE_URL', 'https://neghinkhodro.com').replace(/\/$/, '');
+const supabaseUrl = getValue('PUBLIC_SUPABASE_URL').replace(/\/$/, '');
+const supabaseKey = getValue('PUBLIC_SUPABASE_ANON_KEY') ||
+  getValue('PUBLIC_SUPABASE_PUBLISHABLE_KEY') || getValue('PUBLIC_SUPABASE_KEY');
+
+function assertHttpsUrl(value, label) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.pathname !== '/' || url.username || url.password || url.search || url.hash) throw new Error('invalid');
+  } catch {
+    throw new Error(`${label} must be a valid HTTPS URL. Check your .env file.`);
+  }
+}
+
+assertHttpsUrl(siteUrl, 'PUBLIC_SITE_URL');
+assertHttpsUrl(supabaseUrl, 'PUBLIC_SUPABASE_URL');
+if (!supabaseKey || supabaseKey.startsWith('sb_secret_')) {
+  throw new Error('A public Supabase anon/publishable key is required. Never use service_role or sb_secret keys.');
+}
+
+if (supabaseKey.split('.').length > 1) {
+  try {
+    const payload = supabaseKey.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
+    if (decoded?.role === 'service_role') {
+      throw new Error('A service_role key cannot be used in a static website. Use the public anon/publishable key.');
+    }
+  } catch (error) {
+    if (String(error?.message || '').includes('service_role')) throw error;
+  }
 }
 
 if (!fs.existsSync(dist)) {
   throw new Error('Astro output directory was not found. Run astro build first.');
 }
-if (!fs.existsSync(backend)) {
-  throw new Error('Backend source directory was not found: backend/');
-}
 
-// Never ship local secrets, lock files, logs or backups from the development machine.
-const excluded = new Set(['config.php', 'installed.lock']);
-const skipPath = (fullPath) => {
-  const base = path.basename(fullPath);
-  if (excluded.has(base)) return true;
-  if (/\.(zip|log|sql\.bak)$/i.test(base)) return true;
-  return false;
-};
-
-copyRecursive(backend, dist, (fullPath) => !skipPath(fullPath));
-
-// Ensure runtime directories exist even when empty.
-for (const dir of ['uploads', '_private/backups', '_private/logs']) {
-  fs.mkdirSync(path.join(dist, dir), { recursive: true });
-}
-
-// Keep-empty markers so ZIP tools and FTP clients keep the directories.
-for (const dir of ['uploads', '_private/backups', '_private/logs']) {
-  const keep = path.join(dist, dir, '.gitkeep');
-  if (!fs.existsSync(keep)) fs.writeFileSync(keep, '');
-}
-
-// Ensure dotfiles from public/ are present (Astro may omit them on some tools).
+// Astro's public folder copies ordinary files, but some hosts/build tools omit dotfiles.
+// Copy .htaccess explicitly to guarantee Apache routes and private-config rules are deployed.
 fs.copyFileSync(path.join(root, 'public', '.htaccess'), path.join(dist, '.htaccess'));
+fs.mkdirSync(path.join(dist, '_private'), { recursive: true });
+fs.copyFileSync(path.join(root, 'public', '_private', '.htaccess'), path.join(dist, '_private', '.htaccess'));
 
-// Remove stale local config if an older build produced one.
-for (const stale of ['_private/config.php', '_private/installed.lock', '_private/sitemap-config.php']) {
-  const target = path.join(dist, stale);
-  if (fs.existsSync(target)) fs.rmSync(target);
+const phpQuote = (value) => value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+const phpConfig = `<?php\nreturn [\n  'site_url' => '${phpQuote(siteUrl)}',\n  'supabase_url' => '${phpQuote(supabaseUrl)}',\n  'supabase_anon_key' => '${phpQuote(supabaseKey)}',\n];\n`;
+fs.writeFileSync(path.join(dist, '_private', 'sitemap-config.php'), phpConfig, 'utf8');
+
+for (const file of ['sitemap.php', 'vehicle.php']) {
+  const source = path.join(root, 'public', file);
+  const target = path.join(dist, file);
+  if (!fs.existsSync(target) && fs.existsSync(source)) fs.copyFileSync(source, target);
 }
 
-const required = [
-  'index.html',
-  'vehicles/index.html',
-  'vehicle/index.html',
-  'about/index.html',
-  'contact/index.html',
-  'guide/index.html',
-  'privacy/index.html',
-  'terms/index.html',
-  'modiriyat/index.html',
-  'sitemap.xml',
-  'robots.txt',
-  'healthz.json',
-  '.htaccess',
-  'vehicle.php',
-  'sitemap.php',
-  'install.php',
-  'api/index.php',
-  '_private/.htaccess',
-  '_private/database.sql',
-  '_private/config.sample.php',
-  '_private/lib/bootstrap.php',
-  '_private/lib/auth.php',
-  '_private/lib/backup.php',
-  'uploads/.htaccess',
-];
-
-for (const file of required) {
-  if (!fs.existsSync(path.join(dist, file))) {
-    throw new Error(`Deployment file is missing: dist/${file}`);
+for (const required of ['index.html', 'vehicles/index.html', 'vehicle/index.html', 'sitemap.xml', 'robots.txt', 'healthz.json', '.htaccess', 'sitemap.php', 'vehicle.php', '_private/.htaccess', '_private/sitemap-config.php']) {
+  if (!fs.existsSync(path.join(dist, required))) {
+    throw new Error(`Static deployment file is missing: dist/${required}`);
   }
 }
 
-console.log('Static + PHP hosting package prepared successfully.');
-console.log('Output: dist/ (upload its CONTENTS to public_html)');
-console.log('Hosting runtime: Apache + mod_rewrite + PHP 8.4 + MySQL 8. No Node.js, Composer or SSH needed.');
+console.log('Static deployment package prepared successfully.');
+console.log(`Site: ${siteUrl}`);
+console.log('Output: dist/ (upload the CONTENTS of this folder to public_html)');
+console.log('Runtime requirement on hosting: Apache + mod_rewrite + PHP 8+ and Apache mod_rewrite for live SEO metadata and sitemap; no Node.js process is required.');

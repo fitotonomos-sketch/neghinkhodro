@@ -10,10 +10,3 @@ coverage/
 .DS_Store
 *.log
 npm-debug.log*
-
-# private backend runtime files
-backend/_private/config.php
-backend/_private/installed.lock
-backend/_private/backups/*.zip
-backend/_private/logs/*.log
-release/

@@ -79,6 +79,14 @@ const robots = isAdmin
   : (suppliedRobots || 'index,follow');
 
 const faviconType = 'image/svg+xml';
+let supabaseOrigin = '';
+try {
+  if (import.meta.env.PUBLIC_SUPABASE_URL) {
+    supabaseOrigin = new URL(import.meta.env.PUBLIC_SUPABASE_URL).origin;
+  }
+} catch {
+  supabaseOrigin = '';
+}
 ---
 
 <html lang="fa" dir="rtl">
@@ -87,12 +95,14 @@ const faviconType = 'image/svg+xml';
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#111111" />
 
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    {supabaseOrigin && <link rel="preconnect" href={supabaseOrigin} crossorigin />}
+    {supabaseOrigin && <link rel="dns-prefetch" href={supabaseOrigin} />}
+
     <link
-      rel="preload"
-      href="/fonts/vazirmatn-arabic-wght-normal.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
     />
 
     <meta name="description" content={description} />
@@ -121,8 +131,9 @@ const faviconType = 'image/svg+xml';
         align-items: center;
         gap: 7px;
         padding: 17px 12px;
-        border-top: 1px solid rgba(255,255,255,.07);
-        color: rgba(255,255,255,.48);
+        background: #10100f;
+        border-top: 1px solid rgba(255,255,255,.08);
+        color: #c2bfb8;
         font-family: inherit;
         font-size: 11px;
         letter-spacing: .3px;
@@ -131,18 +142,18 @@ const faviconType = 'image/svg+xml';
       }
 
       .alpha-credit a {
-        color: #c9a96e;
+        color: #e0c187;
         font-weight: 700;
         text-decoration: none;
         transition: color .25s ease;
       }
 
       .alpha-credit a:hover {
-        color: #f0d7a4;
+        color: #f3dca8;
       }
 
       .alpha-credit span {
-        opacity: .7;
+        opacity: .9;
       }
     </style>
   </head>
@@ -171,6 +182,8 @@ const faviconType = 'image/svg+xml';
     {!isAdmin && <FloatingActions />}
 
     <script>
+      import { supabase } from '../lib/supabase'
+
       const applySiteValues = (
         rows: { key: string; value: Record<string, unknown> }[]
       ) => {
@@ -220,6 +233,11 @@ const faviconType = 'image/svg+xml';
           }
         })
 
+        const toAsciiDigits = (input: string) =>
+          input
+            .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+            .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+
         document.querySelectorAll<HTMLAnchorElement>('[data-setting-href]').forEach(node => {
           const value = getPath(node.dataset.settingHref || '')
 
@@ -228,11 +246,17 @@ const faviconType = 'image/svg+xml';
           const key = node.dataset.settingHref || ''
 
           if (key.endsWith('.phone')) {
-            node.href = `tel:${value}`
+            const normalizedPhone = toAsciiDigits(value).replace(/[^0-9+]/g, '')
+            if (normalizedPhone) node.href = `tel:${normalizedPhone}`
           } else if (key.endsWith('.email')) {
-            node.href = `mailto:${value}`
+            node.href = `mailto:${value.trim()}`
           } else if (key.endsWith('.whatsapp')) {
-            node.href = `https://wa.me/${value.replace(/[^0-9]/g, '')}`
+            const waNumber = toAsciiDigits(value).replace(/[^0-9]/g, '')
+            if (waNumber) {
+              node.href = `https://wa.me/${waNumber}`
+              node.target = '_blank'
+              node.rel = 'noopener noreferrer'
+            }
           } else {
             const safeUrl = safePublicUrl(value)
             if (safeUrl) node.href = safeUrl
@@ -300,57 +324,25 @@ const faviconType = 'image/svg+xml';
             ? values.social
             : {}
 
-        const socialLabels: Record<string, string> = {
-          instagram: 'اینستاگرام',
-          telegram: 'تلگرام',
-          youtube: 'یوتیوب',
-          x: 'ایکس',
-        }
+        document.querySelectorAll<HTMLAnchorElement>('[data-social-link]').forEach(node => {
+          const network = node.dataset.socialLink || ''
 
-        // Links are created only for networks that have a configured URL, so the
-        // page never contains empty anchors that search engines cannot crawl.
-        const setSocialLink = (network: string, url: string | null) => {
-          const anchor = document.querySelector<HTMLAnchorElement>(
-            `[data-social-link="${network}"]`
-          )
-          const placeholder = document.querySelector<HTMLElement>(
-            `[data-social-placeholder="${network}"]`
-          )
-
-          if (url) {
-            if (anchor) {
-              anchor.href = url
-              anchor.hidden = false
-              anchor.removeAttribute('aria-hidden')
-            } else if (placeholder) {
-              const link = document.createElement('a')
-              link.dataset.socialLink = network
-              link.href = url
-              link.target = '_blank'
-              link.rel = 'noopener noreferrer'
-              link.textContent =
-                placeholder.dataset.socialLabel || socialLabels[network] || network
-              placeholder.replaceWith(link)
-            }
-          } else if (anchor) {
-            const holder = document.createElement('span')
-            holder.dataset.socialPlaceholder = network
-            holder.dataset.socialLabel =
-              socialLabels[network] || anchor.textContent || ''
-            holder.hidden = true
-            anchor.replaceWith(holder)
-          } else if (placeholder) {
-            placeholder.hidden = true
-          }
-        }
-
-        for (const network of ['instagram', 'telegram', 'youtube', 'x']) {
           const input =
             socialSettings[network] ||
             (network === 'instagram' ? values.contact?.instagram : '')
 
-          setSocialLink(network, resolveSocialUrl(network, input))
-        }
+          const url = resolveSocialUrl(network, input)
+
+          if (url) {
+            node.href = url
+            node.hidden = false
+            node.removeAttribute('aria-hidden')
+          } else {
+            node.removeAttribute('href')
+            node.hidden = true
+            node.setAttribute('aria-hidden', 'true')
+          }
+        })
 
         const assets = values.assets || {}
 
@@ -365,19 +357,22 @@ const faviconType = 'image/svg+xml';
           document.querySelector<HTMLAnchorElement>('[data-floating-whatsapp]')
 
         if (whatsapp && values.contact?.whatsapp) {
-          whatsapp.href =
-            `https://wa.me/${String(values.contact.whatsapp).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(values.floating?.whatsapp_message || '')}`
+          const waNumber = toAsciiDigits(String(values.contact.whatsapp)).replace(/[^0-9]/g, '')
+          if (waNumber) {
+            whatsapp.href =
+              `https://wa.me/${waNumber}?text=${encodeURIComponent(values.floating?.whatsapp_message || '')}`
+          }
         }
 
-        if (whatsapp && values.floating?.whatsapp_enabled === false) {
-          whatsapp.hidden = true
+        if (whatsapp && typeof values.floating?.whatsapp_enabled === 'boolean') {
+          whatsapp.hidden = !values.floating.whatsapp_enabled
         }
 
         const guide =
           document.querySelector<HTMLAnchorElement>('[data-floating-guide]')
 
-        if (guide && values.floating?.guide_enabled === false) {
-          guide.hidden = true
+        if (guide && typeof values.floating?.guide_enabled === 'boolean') {
+          guide.hidden = !values.floating.guide_enabled
         }
 
         const faviconUrl = safePublicUrl(assets.favicon)
@@ -403,8 +398,7 @@ const faviconType = 'image/svg+xml';
           if (og) og.content = socialImageUrl
         }
 
-        const logoUrl =
-          safePublicUrl(assets.logo_thumb) || safePublicUrl(assets.logo)
+        const logoUrl = safePublicUrl(assets.logo)
 
         if (logoUrl) {
           document.querySelectorAll<HTMLElement>('.brand-mark').forEach(mark => {
@@ -438,49 +432,71 @@ const faviconType = 'image/svg+xml';
         }
       }
 
-      if (!location.pathname.startsWith('/modiriyat')) {
-        const applySettings = (settings: Record<string, unknown>) => {
-          if (!settings || typeof settings !== 'object') return
-          const rows = Object.entries(settings).map(([key, value]) => ({
-            key,
-            value: (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
-          }))
-          applySiteValues(rows)
-        }
+      let latestSiteRows: { key: string; value: Record<string, unknown> }[] | null = null
 
+      window.addEventListener('negin:content-updated', () => {
+        if (latestSiteRows) applySiteValues(latestSiteRows)
+      })
+
+      if (supabase && !location.pathname.startsWith('/modiriyat')) {
         let cachedAt = 0
 
         try {
-          const cached = localStorage.getItem('negin-public-site-settings-v6')
+          const cached = sessionStorage.getItem(
+            'negin-public-site-settings-v5'
+          )
 
           if (cached) {
             const parsed = JSON.parse(cached)
-            if (parsed && parsed.settings) applySettings(parsed.settings)
-            cachedAt = parsed?.at || 0
+            const rows = Array.isArray(parsed) ? parsed : parsed.rows
+
+            if (Array.isArray(rows)) {
+              latestSiteRows = rows
+              applySiteValues(rows)
+            }
+
+            cachedAt = parsed.at || 0
           }
         } catch {}
 
-        if (Date.now() - cachedAt > 30_000) {
-          fetch('/api/public/settings', {
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json' },
-            cache: 'no-store'
-          })
-            .then((response) => (response.ok ? response.json() : null))
-            .then((data) => {
-              if (data?.settings) {
-                applySettings(data.settings)
+        if (Date.now() - cachedAt > 5000) {
+          supabase
+            .from('settings')
+            .select('key,value')
+            .in('key', [
+              'identity',
+              'assets',
+              'content',
+              'contact',
+              'social',
+              'footer',
+              'homepage',
+              'floating'
+            ])
+            .then(({ data, error }) => {
+              if (error) {
+                const detail = error.message || JSON.stringify(error)
+                console.warn(`[Negin Khodro] Site settings unavailable; keeping defaults: ${detail}`)
+                return
+              }
+              if (data) {
+                latestSiteRows = data
+                applySiteValues(data)
 
                 try {
-                  localStorage.setItem(
-                    'negin-public-site-settings-v6',
-                    JSON.stringify({ settings: data.settings, at: Date.now() })
+                  sessionStorage.setItem(
+                    'negin-public-site-settings-v5',
+                    JSON.stringify({
+                      rows: data,
+                      at: Date.now()
+                    })
                   )
                 } catch {}
               }
             })
-            .catch(() => {
-              // Static defaults in the HTML remain visible when the API is unreachable.
+            .catch((error: unknown) => {
+              const detail = error instanceof Error ? error.message : String(error)
+              console.warn(`[Negin Khodro] Site settings request failed; keeping defaults: ${detail}`)
             })
         }
       }

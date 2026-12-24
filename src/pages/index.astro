@@ -144,7 +144,7 @@ import SiteLayout from '../layouts/SiteLayout.astro';
   </section>
 
   <script>
-    import { apiRequest, getCsrfToken } from '../lib/api';
+    import { supabase } from '../lib/supabase';
     import { getPublicVehicles } from '../lib/public-vehicles';
     import { escapeHtml, renderVehicleCardMarkup } from '../lib/vehicle-markup';
 
@@ -183,11 +183,18 @@ import SiteLayout from '../layouts/SiteLayout.astro';
       }
 
       if (inquiryVehicleSelect) {
+        const requestedVehicle = new URLSearchParams(window.location.search).get('vehicle')?.trim() || '';
         for (const vehicle of vehicles) {
           const option = document.createElement('option');
           option.value = `${vehicle.name} ${vehicle.model || ''}`.trim();
           option.textContent = option.value;
           inquiryVehicleSelect.append(option);
+        }
+        if (requestedVehicle) {
+          const match = Array.from(inquiryVehicleSelect.options).find(
+            (opt) => opt.value === requestedVehicle
+          );
+          if (match) inquiryVehicleSelect.value = match.value;
         }
       }
     }).catch((error) => {
@@ -246,6 +253,14 @@ import SiteLayout from '../layouts/SiteLayout.astro';
       success.hidden = true;
       errorBox.hidden = true;
 
+      if (!supabase) {
+        errorBox.textContent =
+          'اتصال پایگاه داده در دسترس نیست. لطفاً بعداً تلاش کنید یا تلفنی تماس بگیرید.';
+
+        errorBox.hidden = false;
+        return;
+      }
+
       if (
         name.length < 2 ||
         phone.length < 7 ||
@@ -266,17 +281,17 @@ import SiteLayout from '../layouts/SiteLayout.astro';
       }
 
       try {
-        await getCsrfToken();
-        await apiRequest('/public/inquiries', {
-          method: 'POST',
-          body: {
+        const { error } = await supabase
+          .from('inquiries')
+          .insert({
             name,
             phone,
-            vehicle_name: vehicleName,
+            vehicle_name: vehicleName || null,
             message,
-            website: String(formData.get('website') || ''),
-          },
-        });
+            status: 'pending',
+          });
+
+        if (error) throw error;
 
         form.reset();
 
@@ -287,9 +302,8 @@ import SiteLayout from '../layouts/SiteLayout.astro';
       } catch (error) {
         console.error('Inquiry submission failed:', error);
 
-        errorBox.textContent = error instanceof Error && error.message
-          ? error.message
-          : 'ارسال درخواست انجام نشد. لطفاً دوباره تلاش کنید یا با ما تماس بگیرید.';
+        errorBox.textContent =
+          'ارسال درخواست انجام نشد. لطفاً دوباره تلاش کنید یا با ما تماس بگیرید.';
 
         errorBox.hidden = false;
       } finally {
