@@ -1,5 +1,5 @@
 <script>
-  import { getPublicVehicleBySlug, getPublicVehicles } from '../lib/public-vehicles';
+  import { getPublicVehicleBySlug, getRelatedVehicles } from '../lib/public-vehicles';
   import { renderVehicleDetailMarkup, renderVehicleJsonLd } from '../lib/vehicle-markup';
 
   const root = document.querySelector<HTMLElement>('#vehicle-detail-root');
@@ -34,19 +34,14 @@
       }
 
       try {
-        const [vehicle, inventory] = await Promise.all([
-          getPublicVehicleBySlug(slug),
-          getPublicVehicles(),
-        ]);
+        const vehicle = await getPublicVehicleBySlug(slug);
 
         if (!vehicle) {
           showUnavailable();
           return;
         }
 
-        const related = inventory
-          .filter((item) => item.brand === vehicle.brand && item.slug !== vehicle.slug)
-          .slice(0, 3);
+        const related = await getRelatedVehicles(vehicle, 3);
 
         root.innerHTML = renderVehicleDetailMarkup(vehicle, related);
         window.dispatchEvent(new Event('negin:content-updated'));

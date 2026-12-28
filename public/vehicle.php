@@ -1,29 +1,10 @@
 <?php
 declare(strict_types=1);
 
-$configPath = __DIR__ . '/_private/sitemap-config.php';
-$config = is_file($configPath) ? require $configPath : [];
-$siteUrl = rtrim((string)($config['site_url'] ?? 'https://neghinkhodro.com'), '/');
-$supabaseUrl = rtrim((string)($config['supabase_url'] ?? ''), '/');
-$supabaseKey = trim((string)($config['supabase_anon_key'] ?? ''));
+require_once __DIR__ . '/api/_common.php';
 
-function isPrivilegedSupabaseKey(string $key): bool
-{
-    if (str_starts_with($key, 'sb_secret_')) {
-        return true;
-    }
-    $parts = explode('.', $key);
-    if (count($parts) < 2) {
-        return false;
-    }
-    $payload = strtr($parts[1], '-_', '+/');
-    $payload = base64_decode(str_pad($payload, (int)(ceil(strlen($payload) / 4) * 4), '='), true);
-    if ($payload === false) {
-        return false;
-    }
-    $claims = json_decode($payload, true);
-    return is_array($claims) && ($claims['role'] ?? '') === 'service_role';
-}
+$creds = negin_supabase_credentials();
+$siteUrl = $creds['site_url'] ?? rtrim((string)(negin_config()['site_url'] ?? 'https://neghinkhodro.com'), '/');
 $templatePath = __DIR__ . '/vehicle/index.html';
 
 if (!is_file($templatePath)) {
@@ -38,68 +19,44 @@ if (preg_match('~^/vehicle/([^/]+)/?$~', $path, $match)) {
 } else {
     $slug = trim((string)($_GET['slug'] ?? ''));
 }
-if ($slug === '' || $slug === '.' || $slug === '..' || str_contains($slug, '/') || str_contains($slug, "\\") || str_contains($slug, "\0")) {
+if ($slug === '' || strlen($slug) > 200 || $slug === '.' || $slug === '..' || str_contains($slug, '/') || str_contains($slug, "\\") || str_contains($slug, "\0")) {
     http_response_code(404);
     exit('Vehicle not found.');
 }
 
 $vehicle = null;
 $lookupSucceeded = false;
-if (
-    filter_var($supabaseUrl, FILTER_VALIDATE_URL) &&
-    str_starts_with($supabaseUrl, 'https://') &&
-    $supabaseKey !== '' &&
-    !isPrivilegedSupabaseKey($supabaseKey)
-) {
-    $query = http_build_query([
-        'select' => 'slug,name,model,seo_title,meta_description,description,main_image,year,mileage,fuel_type,transmission,exterior_color,trim,brand:brands(name)',
-        'slug' => 'eq.' . $slug,
-        'status' => 'eq.available',
-        'limit' => '1',
-    ]);
-    $endpoint = $supabaseUrl . '/rest/v1/vehicles?' . $query;
-    $headers = [
-        'apikey: ' . $supabaseKey,
-        'Authorization: Bearer ' . $supabaseKey,
-        'Accept: application/json',
-    ];
-    $responseBody = false;
+if ($creds !== null) {
+    $cacheKey = 'vehicle-seo-' . $slug;
+    $cached = negin_cache_read($cacheKey, 60, 3600);
 
-    if (function_exists('curl_init')) {
-        $curl = curl_init($endpoint);
-        curl_setopt_array($curl, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_TIMEOUT => 8,
-            CURLOPT_FOLLOWLOCATION => false,
-        ]);
-        $candidate = curl_exec($curl);
-        $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
-        if ($candidate !== false && $status >= 200 && $status < 300) $responseBody = $candidate;
-    } elseif (filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
-        $context = stream_context_create(['http' => [
-            'method' => 'GET',
-            'header' => implode("\r\n", $headers),
-            'timeout' => 8,
-            'ignore_errors' => true,
-        ]]);
-        $candidate = @file_get_contents($endpoint, false, $context);
-        $status = 0;
-        foreach (($http_response_header ?? []) as $responseHeader) {
-            if (preg_match('~^HTTP/\S+\s+(\d{3})~', $responseHeader, $statusMatch)) {
-                $status = (int)$statusMatch[1];
-            }
-        }
-        if ($candidate !== false && $status >= 200 && $status < 300) $responseBody = $candidate;
-    }
-
-    if (is_string($responseBody)) {
-        $rows = json_decode($responseBody, true);
-        if (is_array($rows) && ($rows === [] || (isset($rows[0]) && is_array($rows[0])))) {
+    if ($cached !== null && $cached['fresh']) {
+        $rows = json_decode($cached['body'], true);
+        if (is_array($rows)) {
             $lookupSucceeded = true;
             if (isset($rows[0]) && is_array($rows[0])) $vehicle = $rows[0];
+        }
+    } else {
+        $query = http_build_query([
+            'select' => 'slug,name,model,seo_title,meta_description,description,main_image,year,mileage,fuel_type,transmission,exterior_color,trim,brand:brands(name)',
+            'slug' => 'eq.' . $slug,
+            'status' => 'eq.available',
+            'limit' => '1',
+        ]);
+        $responseBody = negin_supabase_get('/rest/v1/vehicles?' . $query, 3, 6);
+        if (is_string($responseBody)) {
+            $rows = json_decode($responseBody, true);
+            if (is_array($rows) && ($rows === [] || (isset($rows[0]) && is_array($rows[0])))) {
+                $lookupSucceeded = true;
+                negin_cache_write($cacheKey, $responseBody);
+                if (isset($rows[0]) && is_array($rows[0])) $vehicle = $rows[0];
+            }
+        } elseif ($cached !== null) {
+            $rows = json_decode($cached['body'], true);
+            if (is_array($rows)) {
+                $lookupSucceeded = true;
+                if (isset($rows[0]) && is_array($rows[0])) $vehicle = $rows[0];
+            }
         }
     }
 }

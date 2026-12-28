@@ -10,7 +10,7 @@ export function escapeHtml(value: unknown): string {
   };
   return String(value ?? '').replace(/[&<>"']/g, (character) => replacements[character]);
 }
-function safeHref(value: unknown, fallback = '/images/vehicle-placeholder.jpg') {
+function safeHref(value: unknown, fallback = '/images/vehicle-placeholder.webp') {
   if (typeof value !== 'string' || !value.trim()) return fallback;
   const candidate = value.trim();
   if (candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.includes('\\')) {
@@ -30,7 +30,11 @@ export function formatPublicPrice(price: unknown, visible = true): string {
   return new Intl.NumberFormat('fa-IR').format(amount);
 }
 
-export function renderVehicleCardMarkup(vehicle: PublicVehicle, featured = false): string {
+export function renderVehicleCardMarkup(
+  vehicle: PublicVehicle,
+  featured = false,
+  eager = false
+): string {
   const name = [vehicle.name, vehicle.model].filter(Boolean).join(' ');
   const slug = encodeURIComponent(String(vehicle.slug || ''));
   const href = `/vehicle/${slug}/`;
@@ -43,6 +47,9 @@ export function renderVehicleCardMarkup(vehicle: PublicVehicle, featured = false
     vehicle.fuel || 'سوخت نامشخص',
   ];
   const showPrice = vehicle.price_visible !== false && Number(vehicle.price) > 0;
+  const imgPriority = eager
+    ? 'loading="eager" fetchpriority="high" decoding="async"'
+    : 'loading="lazy" decoding="async"';
 
   return `<article class="vehicle-card${featured ? ' vehicle-card-featured' : ''}"
       data-vehicle-card
@@ -59,7 +66,7 @@ export function renderVehicleCardMarkup(vehicle: PublicVehicle, featured = false
       data-condition="${escapeHtml(vehicle.condition || '')}"
       data-mileage="${escapeHtml(vehicle.mileage || 0)}">
     <a class="vehicle-card-image" href="${href}" aria-label="مشاهده مشخصات ${escapeHtml(name)}">
-      <img src="${escapeHtml(image)}" alt="${escapeHtml(imageAlt)}" loading="lazy" decoding="async" width="1264" height="848" />
+      <img src="${escapeHtml(image)}" alt="${escapeHtml(imageAlt)}" ${imgPriority} width="1200" height="800" />
       <span class="card-image-shade" aria-hidden="true"></span>
       ${(featured || vehicle.badge) ? `<span class="card-badge">${escapeHtml(vehicle.badge || 'انتخاب ویژه نگین')}</span>` : ''}
       ${vehicle.status ? `<span class="card-status">${escapeHtml(vehicle.status)}</span>` : ''}
@@ -131,7 +138,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   const galleryMarkup = gallery.length
     ? `<div class="vehicle-gallery" aria-label="گالری تصاویر خودرو">${gallery.map((item, index) => {
         const url = safeHref(item);
-        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" width="1264" height="848" /></a>`;
+        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" width="1200" height="800" /></a>`;
       }).join('')}</div>`
     : '';
 
@@ -154,7 +161,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   </section>
   <section class="section vehicle-detail-section" id="vehicle-details" aria-labelledby="vehicle-title">
     <div class="container detail-grid"><div class="detail-main">
-      <div class="detail-media-shell"><div class="detail-photo"><img src="${escapeHtml(image)}" alt="${escapeHtml(vehicle.image_alt || `${vehicleTitle}، نمای بیرونی ${vehicle.color || ''}`)}" width="1264" height="848" fetchpriority="high" decoding="async" />
+      <div class="detail-media-shell"><div class="detail-photo"><img src="${escapeHtml(image)}" alt="${escapeHtml(vehicle.image_alt || `${vehicleTitle}، نمای بیرونی ${vehicle.color || ''}`)}" width="1200" height="800" fetchpriority="high" decoding="sync" />
         <span class="detail-photo-caption">NEGIN KHODRO / VEHICLE SHOWCASE</span></div>${galleryMarkup}</div>
       <section class="section-tight vehicle-spec-section" id="vehicle-specifications" aria-labelledby="specifications-title">
         <div class="section-heading"><div><div class="eyebrow">VEHICLE SPECIFICATIONS</div><h2 id="specifications-title">مشخصات خودرو</h2><p>اطلاعات شناسایی، پیشرانه، عملکرد و جزئیات بدنه خودرو</p></div></div>

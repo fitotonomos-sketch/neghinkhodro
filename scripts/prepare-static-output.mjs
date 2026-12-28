@@ -74,16 +74,46 @@ fs.writeFileSync(path.join(dist, '_private', 'sitemap-config.php'), phpConfig, '
 for (const file of ['sitemap.php', 'vehicle.php']) {
   const source = path.join(root, 'public', file);
   const target = path.join(dist, file);
-  if (!fs.existsSync(target) && fs.existsSync(source)) fs.copyFileSync(source, target);
+  if (fs.existsSync(source)) fs.copyFileSync(source, target);
 }
 
-for (const required of ['index.html', 'vehicles/index.html', 'vehicle/index.html', 'sitemap.xml', 'robots.txt', 'healthz.json', '.htaccess', 'sitemap.php', 'vehicle.php', '_private/.htaccess', '_private/sitemap-config.php']) {
+const apiDir = path.join(root, 'public', 'api');
+const distApiDir = path.join(dist, 'api');
+fs.mkdirSync(distApiDir, { recursive: true });
+const apiFiles = ['_common.php', 'inventory.php', 'settings.php', 'vehicle.php'];
+for (const file of apiFiles) {
+  const source = path.join(apiDir, file);
+  if (fs.existsSync(source)) fs.copyFileSync(source, path.join(distApiDir, file));
+}
+
+const cacheDir = path.join(dist, '_private', 'cache');
+fs.mkdirSync(cacheDir, { recursive: true });
+fs.copyFileSync(path.join(root, 'public', '_private', '.htaccess'), path.join(cacheDir, '.htaccess'));
+
+for (const required of [
+  'index.html',
+  'vehicles/index.html',
+  'vehicle/index.html',
+  'sitemap.xml',
+  'robots.txt',
+  'healthz.json',
+  '.htaccess',
+  'sitemap.php',
+  'vehicle.php',
+  'api/_common.php',
+  'api/inventory.php',
+  'api/settings.php',
+  'api/vehicle.php',
+  '_private/.htaccess',
+  '_private/sitemap-config.php',
+  '_private/cache/.htaccess',
+]) {
   if (!fs.existsSync(path.join(dist, required))) {
     throw new Error(`Static deployment file is missing: dist/${required}`);
   }
 }
 
-console.log('Static deployment package prepared successfully.');
+console.log('ParsVDS static + PHP cache deployment package prepared successfully.');
 console.log(`Site: ${siteUrl}`);
 console.log('Output: dist/ (upload the CONTENTS of this folder to public_html)');
-console.log('Runtime requirement on hosting: Apache + mod_rewrite + PHP 8+ and Apache mod_rewrite for live SEO metadata and sitemap; no Node.js process is required.');
+console.log('Runtime requirement on ParsVDS: LiteSpeed/Apache + mod_rewrite + PHP 8+ (writable _private/cache for fast API/SEO caching); no Node.js process is required.');

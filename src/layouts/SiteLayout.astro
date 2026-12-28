@@ -12,6 +12,9 @@ const {
   ogImage: suppliedOgImage,
   robots: suppliedRobots,
   ogType = 'website',
+  preloadImage,
+  preloadImageSrcSet,
+  preloadImageSizes,
 } = Astro.props;
 
 const isAdmin = Astro.url.pathname.startsWith('/modiriyat');
@@ -73,7 +76,7 @@ const ogImage = resolveAsset(
   '/images/showroom-social.jpg'
 );
 
-const favicon = new URL('/favicon.svg', siteOrigin).href;
+const favicon = '/favicon.svg';
 const robots = isAdmin
   ? 'noindex, nofollow, noarchive'
   : (suppliedRobots || 'index,follow');
@@ -82,7 +85,14 @@ const faviconType = 'image/svg+xml';
 let supabaseOrigin = '';
 try {
   if (import.meta.env.PUBLIC_SUPABASE_URL) {
-    supabaseOrigin = new URL(import.meta.env.PUBLIC_SUPABASE_URL).origin;
+    const parsed = new URL(import.meta.env.PUBLIC_SUPABASE_URL);
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      !parsed.hostname.includes('your_project_ref') &&
+      !parsed.hostname.includes('example.com')
+    ) {
+      supabaseOrigin = parsed.origin;
+    }
   }
 } catch {
   supabaseOrigin = '';
@@ -95,15 +105,34 @@ try {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#111111" />
 
+    {preloadImage && (
+      <link
+        rel="preload"
+        as="image"
+        href={preloadImage}
+        imagesrcset={preloadImageSrcSet}
+        imagesizes={preloadImageSizes}
+        fetchpriority="high"
+      />
+    )}
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     {supabaseOrigin && <link rel="preconnect" href={supabaseOrigin} crossorigin />}
     {supabaseOrigin && <link rel="dns-prefetch" href={supabaseOrigin} />}
 
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
@@ -350,7 +379,13 @@ try {
           const url = assets[image.dataset.siteAsset || '']
           const safeUrl = safePublicUrl(url)
 
-          if (safeUrl) image.src = safeUrl
+          if (safeUrl) {
+            const picture = image.closest('picture')
+            if (picture) {
+              picture.querySelectorAll('source').forEach(source => source.remove())
+            }
+            image.src = safeUrl
+          }
         })
 
         const whatsapp =
@@ -438,28 +473,34 @@ try {
         if (latestSiteRows) applySiteValues(latestSiteRows)
       })
 
-      if (supabase && !location.pathname.startsWith('/modiriyat')) {
+      if (!location.pathname.startsWith('/modiriyat')) {
+        const STORAGE_KEY = 'negin-public-site-settings-v6'
+        const FRESH_TTL = 120_000
         let cachedAt = 0
 
         try {
-          const cached = sessionStorage.getItem(
-            'negin-public-site-settings-v5'
-          )
-
+          const cached = localStorage.getItem(STORAGE_KEY)
           if (cached) {
             const parsed = JSON.parse(cached)
             const rows = Array.isArray(parsed) ? parsed : parsed.rows
-
             if (Array.isArray(rows)) {
               latestSiteRows = rows
               applySiteValues(rows)
             }
-
-            cachedAt = parsed.at || 0
+            cachedAt = Number(parsed?.at || 0)
           }
         } catch {}
 
-        if (Date.now() - cachedAt > 5000) {
+        const persistRows = (rows: { key: string; value: Record<string, unknown> }[]) => {
+          latestSiteRows = rows
+          applySiteValues(rows)
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows, at: Date.now() }))
+          } catch {}
+        }
+
+        const fetchDirectSupabase = () => {
+          if (!supabase) return
           supabase
             .from('settings')
             .select('key,value')
@@ -479,25 +520,28 @@ try {
                 console.warn(`[Negin Khodro] Site settings unavailable; keeping defaults: ${detail}`)
                 return
               }
-              if (data) {
-                latestSiteRows = data
-                applySiteValues(data)
-
-                try {
-                  sessionStorage.setItem(
-                    'negin-public-site-settings-v5',
-                    JSON.stringify({
-                      rows: data,
-                      at: Date.now()
-                    })
-                  )
-                } catch {}
-              }
+              if (data) persistRows(data)
             })
             .catch((error: unknown) => {
               const detail = error instanceof Error ? error.message : String(error)
               console.warn(`[Negin Khodro] Site settings request failed; keeping defaults: ${detail}`)
             })
+        }
+
+        if (Date.now() - cachedAt > FRESH_TTL) {
+          if (!import.meta.env.DEV && /^https?:$/.test(location.protocol)) {
+            fetch('/api/settings.php', { headers: { Accept: 'application/json' } })
+              .then(async (res) => {
+                const ct = res.headers.get('content-type') || ''
+                if (!res.ok || !ct.includes('application/json')) throw new Error('proxy unavailable')
+                const rows = await res.json()
+                if (!Array.isArray(rows)) throw new Error('invalid payload')
+                persistRows(rows)
+              })
+              .catch(() => fetchDirectSupabase())
+          } else {
+            fetchDirectSupabase()
+          }
         }
       }
     </script>

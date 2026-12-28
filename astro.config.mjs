@@ -36,7 +36,9 @@ export default defineConfig({
   },
   build: {
     assets: '_astro',
+    inlineStylesheets: 'always',
   },
+  compressHTML: true,
   devToolbar: {
     enabled: false,
   },

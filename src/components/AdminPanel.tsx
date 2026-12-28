@@ -299,7 +299,7 @@ export default function AdminPanel() {
       if (file.type !== 'image/x-icon' && file.type !== 'image/vnd.microsoft.icon') {
         try {
           const bitmap = await createImageBitmap(file)
-          const scale = Math.min(1, 1600 / bitmap.width, 1200 / bitmap.height)
+          const scale = Math.min(1, 1400 / bitmap.width, 1050 / bitmap.height)
           const canvas = document.createElement('canvas')
 
           canvas.width = Math.max(1, Math.round(bitmap.width * scale))
@@ -309,14 +309,17 @@ export default function AdminPanel() {
 
           if (ctx) {
             ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-            optimized = await new Promise<Blob>((resolve, reject) =>
+            const webpBlob = await new Promise<Blob>((resolve, reject) =>
               canvas.toBlob(
                 blob => blob ? resolve(blob) : reject(new Error('تصویر بهینه نشد.')),
                 'image/webp',
-                0.82
+                0.78
               )
             )
-            ext = 'webp'
+            if (webpBlob.type === 'image/webp' && (webpBlob.size < file.size || file.type !== 'image/webp')) {
+              optimized = webpBlob
+              ext = 'webp'
+            }
           }
 
           bitmap.close()
