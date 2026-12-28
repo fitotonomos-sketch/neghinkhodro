@@ -45,40 +45,13 @@
       </div>
 
       <!-- Social Networks -->
-      <div class="footer-column footer-social">
+      <div class="footer-column footer-social" data-social-section hidden>
         <div class="footer-heading">شبکه‌های اجتماعی</div>
-        <nav class="footer-links" aria-label="شبکه‌های اجتماعی">
-          <a
-            data-social-link="instagram"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-            hidden
-          >اینستاگرام</a>
-
-          <a
-            data-social-link="telegram"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-            hidden
-          >تلگرام</a>
-
-          <a
-            data-social-link="youtube"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-            hidden
-          >یوتیوب</a>
-
-          <a
-            data-social-link="x"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-            hidden
-          >ایکس</a>
+        <nav class="footer-links" aria-label="شبکه‌های اجتماعی" data-social-nav>
+          <span data-social-slot="instagram" data-social-label="اینستاگرام" hidden></span>
+          <span data-social-slot="telegram" data-social-label="تلگرام" hidden></span>
+          <span data-social-slot="youtube" data-social-label="یوتیوب" hidden></span>
+          <span data-social-slot="x" data-social-label="ایکس" hidden></span>
         </nav>
       </div>
 
@@ -153,6 +126,10 @@
     grid-template-columns: 1.5fr 1fr 1fr 1fr 1.2fr;
     gap: 30px;
     padding: 48px 0 38px;
+  }
+
+  .site-footer .footer-top:has(.footer-social[hidden]) {
+    grid-template-columns: 1.5fr 1fr 1fr 1.2fr;
   }
 
   /* Brand */
@@ -302,7 +279,8 @@
   ================================== */
 
   @media (max-width: 1100px) {
-    .site-footer .footer-top {
+    .site-footer .footer-top,
+    .site-footer .footer-top:has(.footer-social[hidden]) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 34px 26px;
     }
@@ -317,7 +295,8 @@
   ================================== */
 
   @media (max-width: 520px) {
-    .site-footer .footer-top {
+    .site-footer .footer-top,
+    .site-footer .footer-top:has(.footer-social[hidden]) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 28px 16px;
       padding: 34px 0 28px;

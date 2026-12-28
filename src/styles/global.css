@@ -771,9 +771,7 @@ body {
 }
 .vehicle-card-image {
   display: block;
-  background: linear-gradient(110deg, #1e1f21 20%, #2a2c30 45%, #1e1f21 70%);
-  background-size: 200% 100%;
-  animation: negin-shimmer 1.8s ease-in-out infinite;
+  background: #1e1f21;
 }
 .vehicle-card-image img {
   transition: transform 0.35s ease;
@@ -796,10 +794,10 @@ body {
 }
 .card-arrow:hover { border-color: var(--gold); }
 
-/* Skeleton loading placeholders matching exact card/category proportions for zero CLS */
+/* Composited GPU-only skeleton shimmer placeholders matching card proportions for zero CLS */
 @keyframes negin-shimmer {
-  0% { background-position: 100% 0; }
-  100% { background-position: -100% 0; }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 .vehicle-card-skeleton {
   display: flex;
@@ -810,11 +808,25 @@ body {
   background: #1a1a19;
   box-shadow: 0 10px 24px rgba(20, 24, 27, 0.14);
 }
+.skeleton-media,
+.skeleton-line,
+.category-tile-skeleton {
+  position: relative;
+  overflow: hidden;
+}
+.skeleton-media::after,
+.skeleton-line::after,
+.category-tile-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.06) 50%, transparent 100%);
+  animation: negin-shimmer 1.5s ease-in-out infinite;
+  will-change: transform;
+}
 .skeleton-media {
   aspect-ratio: 1.52;
-  background: linear-gradient(110deg, #212224 20%, #2e3034 45%, #212224 70%);
-  background-size: 200% 100%;
-  animation: negin-shimmer 1.5s ease-in-out infinite;
+  background: #222326;
 }
 .skeleton-body {
   display: grid;
@@ -824,9 +836,7 @@ body {
 .skeleton-line {
   height: 14px;
   border-radius: 7px;
-  background: linear-gradient(110deg, #252628 20%, #34363a 45%, #252628 70%);
-  background-size: 200% 100%;
-  animation: negin-shimmer 1.5s ease-in-out infinite;
+  background: #26272a;
 }
 .skeleton-line.w-45 { width: 45%; height: 11px; }
 .skeleton-line.w-55 { width: 55%; height: 18px; margin-top: 6px; }
@@ -836,9 +846,7 @@ body {
   min-height: 116px;
   border: 1px solid #302e28;
   border-radius: 10px;
-  background: linear-gradient(110deg, #1b1b1a 20%, #28292b 45%, #1b1b1a 70%);
-  background-size: 200% 100%;
-  animation: negin-shimmer 1.5s ease-in-out infinite;
+  background: #1c1c1b;
 }
 
 /* Filters panel polish & collapsible mobile drawer */

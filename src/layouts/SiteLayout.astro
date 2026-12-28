@@ -353,9 +353,11 @@ try {
             ? values.social
             : {}
 
-        document.querySelectorAll<HTMLAnchorElement>('[data-social-link]').forEach(node => {
-          const network = node.dataset.socialLink || ''
+        let visibleSocialCount = 0
 
+        document.querySelectorAll<HTMLElement>('[data-social-slot]').forEach(slot => {
+          const network = slot.dataset.socialSlot || ''
+          const label = slot.dataset.socialLabel || network
           const input =
             socialSettings[network] ||
             (network === 'instagram' ? values.contact?.instagram : '')
@@ -363,14 +365,25 @@ try {
           const url = resolveSocialUrl(network, input)
 
           if (url) {
-            node.href = url
-            node.hidden = false
-            node.removeAttribute('aria-hidden')
+            let link = slot.querySelector<HTMLAnchorElement>('a')
+            if (!link) {
+              link = document.createElement('a')
+              link.target = '_blank'
+              link.rel = 'noopener noreferrer'
+              link.textContent = label
+              slot.replaceChildren(link)
+            }
+            link.href = url
+            slot.hidden = false
+            visibleSocialCount++
           } else {
-            node.removeAttribute('href')
-            node.hidden = true
-            node.setAttribute('aria-hidden', 'true')
+            slot.replaceChildren()
+            slot.hidden = true
           }
+        })
+
+        document.querySelectorAll<HTMLElement>('[data-social-section]').forEach(section => {
+          section.hidden = visibleSocialCount === 0
         })
 
         const assets = values.assets || {}
