@@ -137,7 +137,7 @@ if (is_array($brandData)) {
     }
 }
 
-$jsonLd = [
+$jsonLd = array_filter([
     '@context' => 'https://schema.org',
     '@type' => 'Vehicle',
     'name' => $fullName,
@@ -145,15 +145,15 @@ $jsonLd = [
     'brand' => $brandName !== '' ? ['@type' => 'Brand', 'name' => $brandName] : null,
     'image' => $image,
     'description' => $description,
-    'vehicleModelDate' => isset($vehicle['year']) ? (string)$vehicle['year'] : null,
-    'mileageFromOdometer' => isset($vehicle['mileage']) ? [
-        '@type' => 'QuantitativeValue', 'value' => $vehicle['mileage'], 'unitCode' => 'KMT'
+    'vehicleModelDate' => isset($vehicle['year']) && $vehicle['year'] !== '' ? (string)$vehicle['year'] : null,
+    'mileageFromOdometer' => isset($vehicle['mileage']) && $vehicle['mileage'] !== '' && is_numeric($vehicle['mileage']) ? [
+        '@type' => 'QuantitativeValue', 'value' => $vehicle['mileage'] + 0, 'unitCode' => 'KMT'
     ] : null,
     'fuelType' => $vehicle['fuel_type'] ?? null,
     'vehicleTransmission' => $vehicle['transmission'] ?? null,
     'color' => $vehicle['exterior_color'] ?? null,
     'vehicleConfiguration' => $vehicle['trim'] ?? null,
-];
+], static fn($value): bool => $value !== null && $value !== '');
 $json = json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 if ($json !== false) $html = preg_replace('~</head>~i', '<script id="vehicle-jsonld" type="application/ld+json">' . $json . '</script></head>', $html, 1) ?? $html;
 

@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { clearPublicVehicleCache } from '../lib/public-vehicles'
 
 type Row = Record<string, any>
 
@@ -81,8 +82,20 @@ const configFields: Record<string, [string, string][]> = {
   ]
 }
 
-const slug = (s: string) =>
-  `${s.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')}-${crypto.randomUUID().slice(0, 6)}`
+const normalizeSlug = (value: string) =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/\.\.+/g, '-')
+    .replace(/[^\p{L}\p{N}-]+/gu, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
+const slug = (s: string) => {
+  const base = normalizeSlug(s)
+  const suffix = crypto.randomUUID().slice(0, 6)
+  return base ? `${base}-${suffix}` : `vehicle-${suffix}`
+}
 
 export default function AdminPanel() {
   const [session, setSession] = useState<any>(null)
@@ -360,10 +373,10 @@ export default function AdminPanel() {
     setSaving(true)
 
     try {
-      const rawSlug = String(draft.slug || '').trim()
+      const manualSlug = normalizeSlug(String(draft.slug || ''))
       const payload = {
         name: String(draft.name).trim(),
-        slug: rawSlug || slug(draft.name),
+        slug: manualSlug || slug(draft.name),
         model: draft.model || '',
         trim: draft.trim || '',
         year: parseOptionalNumber(draft.year),
@@ -399,6 +412,7 @@ export default function AdminPanel() {
 
       if (result.error) throw result.error
 
+      clearPublicVehicleCache()
       setNotice('خودرو با موفقیت ذخیره شد.')
       setDraft(vehicleDefaults)
       setSpecsText('')
@@ -418,10 +432,16 @@ export default function AdminPanel() {
       label: `حذف ${ids.length} خودرو؟`,
       run: async () => {
         if (!supabase) return
-        const { error } = await supabase.from('vehicles').delete().in('id', ids)
-        setNotice(error?.message || 'حذف انجام شد.')
-        setSelected([])
-        await load()
+        try {
+          const { error } = await supabase.from('vehicles').delete().in('id', ids)
+          if (error) throw error
+          clearPublicVehicleCache()
+          setNotice('حذف انجام شد.')
+          setSelected([])
+          await load()
+        } catch (error) {
+          setNotice(`حذف انجام نشد: ${error instanceof Error ? error.message : String(error)}`)
+        }
       }
     })
   }
@@ -446,6 +466,9 @@ export default function AdminPanel() {
 
       if (error) throw error
 
+      try {
+        localStorage.removeItem('negin-public-site-settings-v6')
+      } catch {}
       setNotice('تنظیمات با موفقیت ذخیره شد.')
       await load()
     } catch (error) {

@@ -54,6 +54,7 @@ $select = implode(',', [
     'engine_cc',
     'power_hp',
     'exterior_color',
+    'interior_color',
     'technical_specs',
     'seo_title',
     'meta_description',

@@ -166,6 +166,18 @@ function writeStoredInventory(vehicles: ReturnType<typeof mapVehicle>[]) {
   }
 }
 
+/** Clear cached public inventory (used by AdminPanel after mutations). */
+export function clearPublicVehicleCache(): void {
+  cachedInventory = null;
+  inventoryCacheUntil = 0;
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(INVENTORY_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
 /** Synchronous cache lookup for instant 0ms paint before background revalidation. */
 export function readCachedVehiclesSync(): PublicVehicle[] | null {
   if (cachedInventory && cachedInventory.length) return cachedInventory;
@@ -212,6 +224,7 @@ const PUBLIC_VEHICLE_CARD_SELECT = [
 /** Full projection used only on single-vehicle detail pages. */
 const PUBLIC_VEHICLE_DETAIL_SELECT = [
   PUBLIC_VEHICLE_CARD_SELECT,
+  'interior_color',
   'description',
   'gallery_json',
   'engine_cc',
@@ -285,7 +298,12 @@ export function mapVehicle(row: VehicleRow): PublicVehicle {
     categorySlug: category?.slug || '',
 
     year: Number(row.year || 0),
-    mileage: Number(row.mileage || 0),
+    mileage:
+      row.mileage === null || row.mileage === undefined || row.mileage === ''
+        ? null
+        : Number.isFinite(Number(row.mileage))
+          ? Number(row.mileage)
+          : null,
 
     fuel: row.fuel_type || '—',
     transmission: row.transmission || '—',

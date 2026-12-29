@@ -40,9 +40,14 @@ export function renderVehicleCardMarkup(
   const href = `/vehicle/${slug}/`;
   const image = safeHref(vehicle.image);
   const imageAlt = vehicle.image_alt || `${name}، نمای بیرونی ${vehicle.color || ''}`;
-  const mileage = Number(vehicle.mileage || 0);
+  const hasMileage =
+    vehicle.mileage !== null &&
+    vehicle.mileage !== undefined &&
+    vehicle.mileage !== '' &&
+    Number.isFinite(Number(vehicle.mileage));
+  const mileage = hasMileage ? Number(vehicle.mileage) : 0;
   const shortSpecs = [
-    mileage ? `${new Intl.NumberFormat('fa-IR').format(mileage)} کیلومتر` : 'کارکرد نامشخص',
+    hasMileage ? `${new Intl.NumberFormat('fa-IR').format(mileage)} کیلومتر` : 'کارکرد نامشخص',
     vehicle.transmission || 'گیربکس نامشخص',
     vehicle.fuel || 'سوخت نامشخص',
   ];

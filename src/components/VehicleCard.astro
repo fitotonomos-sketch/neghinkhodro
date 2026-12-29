@@ -4,10 +4,15 @@ import { formatVehiclePrice } from '../lib/public-vehicles';
 const { vehicle, featured = false } = Astro.props;
 const title = [vehicle.name, vehicle.model].filter(Boolean).join(' ');
 const imageAlt = vehicle.image_alt || `${title}، نمای بیرونی ${vehicle.color || ''}`;
-const mileage = Number(vehicle.mileage || 0);
+const hasMileage =
+  vehicle.mileage !== null &&
+  vehicle.mileage !== undefined &&
+  vehicle.mileage !== '' &&
+  Number.isFinite(Number(vehicle.mileage));
+const mileage = hasMileage ? Number(vehicle.mileage) : 0;
 const price = formatVehiclePrice(vehicle.price, vehicle.price_visible);
 const shortSpecs = [
-  mileage ? `${mileage.toLocaleString('fa-IR')} کیلومتر` : 'کارکرد نامشخص',
+  hasMileage ? `${mileage.toLocaleString('fa-IR')} کیلومتر` : 'کارکرد نامشخص',
   vehicle.transmission || 'گیربکس نامشخص',
   vehicle.fuel || 'سوخت نامشخص',
 ];
@@ -35,8 +40,8 @@ const shortSpecs = [
       alt={imageAlt}
       loading="lazy"
       decoding="async"
-      width="1264"
-      height="848"
+      width="1200"
+      height="800"
     />
     <span class="card-image-shade" aria-hidden="true"></span>
     {(featured || vehicle.badge) && (
