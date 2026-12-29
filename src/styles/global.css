@@ -913,3 +913,287 @@ body {
   .vehicle-card-image img { transition: none; }
 }
 
+/* Strict responsive containment (prevents mobile sideways shift inside vehicle detail pages) */
+.vehicle-page-hero,
+.vehicle-detail-section,
+.related-vehicles-section,
+#vehicle-detail-root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+.detail-grid > *,
+.detail-main,
+.detail-media-shell,
+.detail-photo,
+.detail-summary,
+.vehicle-spec-section,
+.spec-groups,
+.spec-group,
+.spec-item,
+.vehicle-description-block,
+.page-heading,
+.breadcrumbs {
+  min-width: 0;
+  max-width: 100%;
+}
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  overflow-wrap: anywhere;
+}
+.page-heading h1,
+.detail-summary h2,
+.card-title-row h3 {
+  overflow-wrap: anywhere;
+}
+.spec-group-heading {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+/* Interactive vehicle photo showcase & thumbnails */
+.detail-photo {
+  width: 100%;
+  touch-action: pan-y;
+}
+.gallery-zoom-trigger {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.gallery-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(17, 17, 17, 0.72);
+  color: #f4f0e8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.gallery-nav:hover {
+  background: rgba(17, 17, 17, 0.92);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.gallery-prev { right: 12px; }
+.gallery-next { left: 12px; }
+.gallery-counter {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(17, 17, 17, 0.78);
+  border: 1px solid rgba(197, 164, 109, 0.45);
+  color: #f4f0e8;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.detail-photo-caption {
+  z-index: 2;
+  pointer-events: none;
+}
+.vehicle-gallery {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.gallery-thumb {
+  display: block;
+  width: 100%;
+  padding: 0;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 2px solid #38362f;
+  border-radius: 10px;
+  background: #171b20;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: border-color 0.2s ease, opacity 0.2s ease;
+}
+.gallery-thumb:hover {
+  opacity: 1;
+  border-color: #8f774e;
+}
+.gallery-thumb.is-active {
+  opacity: 1;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold);
+}
+.gallery-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Lightweight fullscreen lightbox */
+body.negin-lightbox-open {
+  overflow: hidden;
+}
+.negin-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  background: rgba(8, 8, 8, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.negin-lightbox[hidden] {
+  display: none !important;
+}
+.negin-lightbox-stage {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+.negin-lightbox-stage img {
+  max-width: min(94vw, 1320px);
+  max-height: 82vh;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  object-fit: contain;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.negin-lightbox-close {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  right: 16px;
+  z-index: 102;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(20, 20, 20, 0.85);
+  color: #f4f0e8;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+.negin-lightbox-close:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.negin-lightbox-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 102;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(20, 20, 20, 0.82);
+  color: #f4f0e8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.negin-lightbox-nav:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.negin-lightbox-prev { right: 14px; }
+.negin-lightbox-next { left: 14px; }
+.negin-lightbox-counter {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 102;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.82);
+  border: 1px solid rgba(197, 164, 109, 0.45);
+  color: #f4f0e8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 950px) {
+  .detail-grid,
+  .spec-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .detail-grid,
+  .vehicle-grid,
+  .inventory-grid,
+  .inventory-layout,
+  .spec-groups,
+  .contact-options-grid,
+  .technical-spec-table {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vehicle-gallery {
+    display: grid;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 88px;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .gallery-thumb {
+    scroll-snap-align: start;
+  }
+  .gallery-nav {
+    width: 36px;
+    height: 36px;
+  }
+  .gallery-prev { right: 8px; }
+  .gallery-next { left: 8px; }
+  .detail-photo-caption {
+    font-size: 9px;
+    right: 8px;
+    bottom: 8px;
+    padding: 3px 8px;
+  }
+  .negin-lightbox-nav {
+    width: 40px;
+    height: 40px;
+  }
+  .negin-lightbox-prev { right: 8px; }
+  .negin-lightbox-next { left: 8px; }
+}
+
+@media (max-width: 480px) {
+  .spec-group-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+

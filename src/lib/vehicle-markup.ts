@@ -146,10 +146,22 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
       </section>`
     : '';
 
-  const galleryMarkup = gallery.length
-    ? `<div class="vehicle-gallery" aria-label="گالری تصاویر خودرو">${gallery.map((item, index) => {
-        const url = safeHref(item);
-        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="نمایش تصویر ${index + 1} از ${escapeHtml(vehicleTitle)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(vehicleTitle)}، تصویر ${index + 1}" loading="lazy" decoding="async" width="1200" height="800" /></a>`;
+  const allPhotos = [
+    image,
+    ...gallery
+      .map((item) => safeHref(item, ''))
+      .filter((url) => url && url !== image),
+  ];
+  const hasMultiplePhotos = allPhotos.length > 1;
+  const faCount = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
+
+  const galleryMarkup = hasMultiplePhotos
+    ? `<div class="vehicle-gallery" role="group" aria-label="تصاویر خودرو">${allPhotos.map((url, index) => {
+        const isFirst = index === 0;
+        const alt = index === 0
+          ? (vehicle.image_alt || `${vehicleTitle}، نمای بیرونی ${vehicle.color || ''}`)
+          : `${vehicleTitle}، تصویر ${faCount(index + 1)}`;
+        return `<button type="button" class="gallery-thumb${isFirst ? ' is-active' : ''}" data-gallery-thumb="${index}" aria-label="نمایش تصویر ${faCount(index + 1)} از ${faCount(allPhotos.length)}" aria-pressed="${isFirst ? 'true' : 'false'}"><img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" width="240" height="160" /></button>`;
       }).join('')}</div>`
     : '';
 
@@ -172,7 +184,11 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   </section>
   <section class="section vehicle-detail-section" id="vehicle-details" aria-labelledby="vehicle-title">
     <div class="container detail-grid"><div class="detail-main">
-      <div class="detail-media-shell"><div class="detail-photo"><img src="${escapeHtml(image)}" alt="${escapeHtml(vehicle.image_alt || `${vehicleTitle}، نمای بیرونی ${vehicle.color || ''}`)}" width="1200" height="800" fetchpriority="high" decoding="sync" />
+      <div class="detail-media-shell" data-gallery-root data-gallery-title="${escapeHtml(vehicleTitle)}" data-gallery-photos="${escapeHtml(JSON.stringify(allPhotos))}"><div class="detail-photo"><img data-gallery-main-img src="${escapeHtml(image)}" alt="${escapeHtml(vehicle.image_alt || `${vehicleTitle}، نمای بیرونی ${vehicle.color || ''}`)}" width="1200" height="800" fetchpriority="high" decoding="sync" />
+        <button type="button" class="gallery-zoom-trigger" data-gallery-open aria-label="بزرگ‌نمایی تصویر خودرو"></button>
+        ${hasMultiplePhotos ? `<button type="button" class="gallery-nav gallery-prev" data-gallery-prev aria-label="تصویر قبلی"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+        <button type="button" class="gallery-nav gallery-next" data-gallery-next aria-label="تصویر بعدی"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+        <span class="gallery-counter" data-gallery-counter dir="ltr">1 / ${allPhotos.length}</span>` : ''}
         <span class="detail-photo-caption">NEGIN KHODRO / VEHICLE SHOWCASE</span></div>${galleryMarkup}</div>
       <section class="section-tight vehicle-spec-section" id="vehicle-specifications" aria-labelledby="specifications-title">
         <div class="section-heading"><div><div class="eyebrow">VEHICLE SPECIFICATIONS</div><h2 id="specifications-title">مشخصات خودرو</h2><p>اطلاعات شناسایی، پیشرانه، عملکرد و جزئیات بدنه خودرو</p></div></div>

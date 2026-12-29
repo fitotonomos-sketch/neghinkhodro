@@ -4,7 +4,201 @@
 
   const root = document.querySelector<HTMLElement>('#vehicle-detail-root');
 
+  let lightbox: HTMLElement | null = null;
+  let lightboxImg: HTMLImageElement | null = null;
+  let lightboxCounter: HTMLElement | null = null;
+  let activePhotos: string[] = [];
+  let activeTitle = '';
+  let activeIndex = 0;
+  let onIndexSync: ((next: number) => void) | null = null;
+
+  function ensureLightbox() {
+    if (lightbox) return lightbox;
+    const node = document.createElement('div');
+    node.className = 'negin-lightbox';
+    node.setAttribute('role', 'dialog');
+    node.setAttribute('aria-modal', 'true');
+    node.setAttribute('aria-label', 'نمایش بزرگ تصاویر خودرو');
+    node.hidden = true;
+    node.innerHTML = `
+      <button type="button" class="negin-lightbox-close" data-lb-close aria-label="بستن نمایش تصویر">×</button>
+      <button type="button" class="negin-lightbox-nav negin-lightbox-prev" data-lb-prev aria-label="تصویر قبلی">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+      <div class="negin-lightbox-stage">
+        <img data-lb-img alt="" decoding="async" />
+      </div>
+      <button type="button" class="negin-lightbox-nav negin-lightbox-next" data-lb-next aria-label="تصویر بعدی">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <span class="negin-lightbox-counter" data-lb-counter dir="ltr"></span>
+    `;
+    document.body.appendChild(node);
+
+    lightbox = node;
+    lightboxImg = node.querySelector('[data-lb-img]');
+    lightboxCounter = node.querySelector('[data-lb-counter]');
+
+    const close = () => {
+      if (!lightbox) return;
+      lightbox.hidden = true;
+      document.body.classList.remove('negin-lightbox-open');
+    };
+
+    const step = (delta: number) => {
+      if (activePhotos.length <= 1) return;
+      activeIndex = (activeIndex + delta + activePhotos.length) % activePhotos.length;
+      renderLightbox();
+      onIndexSync?.(activeIndex);
+    };
+
+    node.querySelector('[data-lb-close]')?.addEventListener('click', close);
+    node.querySelector('[data-lb-prev]')?.addEventListener('click', () => step(-1));
+    node.querySelector('[data-lb-next]')?.addEventListener('click', () => step(1));
+    node.addEventListener('click', (event) => {
+      if (event.target === node || event.target === node.querySelector('.negin-lightbox-stage')) {
+        close();
+      }
+    });
+
+    bindSwipe(node, () => step(1), () => step(-1));
+
+    document.addEventListener('keydown', (event) => {
+      if (!lightbox || lightbox.hidden) return;
+      if (event.key === 'Escape') close();
+      else if (event.key === 'ArrowLeft') step(1);
+      else if (event.key === 'ArrowRight') step(-1);
+    });
+
+    return node;
+  }
+
+  function renderLightbox() {
+    if (!lightbox || !lightboxImg) return;
+    const url = activePhotos[activeIndex];
+    if (!url) return;
+    lightboxImg.src = url;
+    lightboxImg.alt = `${activeTitle}، تصویر ${activeIndex + 1}`;
+    const multi = activePhotos.length > 1;
+    const prevBtn = lightbox.querySelector<HTMLButtonElement>('[data-lb-prev]');
+    const nextBtn = lightbox.querySelector<HTMLButtonElement>('[data-lb-next]');
+    if (prevBtn) prevBtn.hidden = !multi;
+    if (nextBtn) nextBtn.hidden = !multi;
+    if (lightboxCounter) {
+      lightboxCounter.textContent = `${activeIndex + 1} / ${activePhotos.length}`;
+      lightboxCounter.hidden = !multi;
+    }
+  }
+
+  function openLightbox(photos: string[], title: string, index: number, syncFn: (next: number) => void) {
+    activePhotos = photos;
+    activeTitle = title;
+    activeIndex = index;
+    onIndexSync = syncFn;
+    const node = ensureLightbox();
+    renderLightbox();
+    node.hidden = false;
+    document.body.classList.add('negin-lightbox-open');
+    node.querySelector<HTMLButtonElement>('[data-lb-close]')?.focus();
+  }
+
+  function bindSwipe(target: HTMLElement, onSwipeNext: () => void, onSwipePrev: () => void) {
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+
+    target.addEventListener('touchstart', (event) => {
+      if (event.touches.length !== 1) return;
+      startX = event.touches[0].clientX;
+      startY = event.touches[0].clientY;
+      tracking = true;
+    }, { passive: true });
+
+    target.addEventListener('touchend', (event) => {
+      if (!tracking || event.changedTouches.length !== 1) return;
+      tracking = false;
+      const dx = event.changedTouches[0].clientX - startX;
+      const dy = event.changedTouches[0].clientY - startY;
+      if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+      if (dx < 0) onSwipeNext();
+      else onSwipePrev();
+    }, { passive: true });
+  }
+
+  function initGallery() {
+    const galleryRoot = root?.querySelector<HTMLElement>('[data-gallery-root]');
+    if (!galleryRoot || galleryRoot.dataset.galleryBound === 'true') return;
+    galleryRoot.dataset.galleryBound = 'true';
+
+    let photos: string[] = [];
+    try {
+      const parsed = JSON.parse(galleryRoot.dataset.galleryPhotos || '[]');
+      if (Array.isArray(parsed)) photos = parsed.filter((u): u is string => typeof u === 'string' && u.length > 0);
+    } catch {
+      photos = [];
+    }
+    if (!photos.length) return;
+
+    const title = galleryRoot.dataset.galleryTitle || 'خودرو';
+    const mainImg = galleryRoot.querySelector<HTMLImageElement>('[data-gallery-main-img]');
+    const counter = galleryRoot.querySelector<HTMLElement>('[data-gallery-counter]');
+    const thumbs = Array.from(galleryRoot.querySelectorAll<HTMLButtonElement>('[data-gallery-thumb]'));
+    const photoFrame = galleryRoot.querySelector<HTMLElement>('.detail-photo');
+    let current = 0;
+
+    const preloadAdjacent = (idx: number) => {
+      if (photos.length <= 1) return;
+      const nextUrl = photos[(idx + 1) % photos.length];
+      if (nextUrl) {
+        const pre = new Image();
+        pre.src = nextUrl;
+      }
+    };
+
+    const show = (index: number, scrollThumb = true) => {
+      current = (index + photos.length) % photos.length;
+      if (mainImg) {
+        mainImg.src = photos[current];
+        mainImg.alt = `${title}، تصویر ${current + 1}`;
+      }
+      if (counter) counter.textContent = `${current + 1} / ${photos.length}`;
+      thumbs.forEach((btn, i) => {
+        const active = i === current;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+        if (active && scrollThumb) {
+          btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+        }
+      });
+      preloadAdjacent(current);
+    };
+
+    thumbs.forEach((btn, index) => {
+      btn.addEventListener('click', () => show(index, true));
+    });
+
+    galleryRoot.querySelector('[data-gallery-prev]')?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      show(current - 1);
+    });
+
+    galleryRoot.querySelector('[data-gallery-next]')?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      show(current + 1);
+    });
+
+    galleryRoot.querySelector('[data-gallery-open]')?.addEventListener('click', () => {
+      openLightbox(photos, title, current, (next) => show(next, true));
+    });
+
+    if (photoFrame && photos.length > 1) {
+      bindSwipe(photoFrame, () => show(current + 1), () => show(current - 1));
+    }
+  }
+
   if (root) {
+    initGallery();
+
     const getSlug = () => {
       const explicit = root.dataset.vehicleSlug?.trim();
       if (explicit) return explicit;
@@ -44,6 +238,7 @@
         const related = await getRelatedVehicles(vehicle, 3);
 
         root.innerHTML = renderVehicleDetailMarkup(vehicle, related);
+        initGallery();
         window.dispatchEvent(new Event('negin:content-updated'));
 
         const vehicleTitle = [vehicle.name, vehicle.model].filter(Boolean).join(' ');
@@ -77,7 +272,6 @@
         jsonLd.textContent = renderVehicleJsonLd(vehicle, canonical);
       } catch (error) {
         console.error('[Negin Khodro] Live vehicle refresh failed:', error);
-        // Existing prerendered content remains visible if Supabase is temporarily unavailable.
         if (root.dataset.hasInitial !== 'true') {
           root.innerHTML = `<section class="section"><div class="container empty-state"><h1>بارگذاری اطلاعات خودرو ممکن نشد</h1><p>اتصال به پایگاه داده موقتاً در دسترس نیست. لطفاً چند لحظه بعد دوباره تلاش کنید.</p><a class="button" href="/vehicles/">بازگشت به فهرست خودروها</a></div></section>`;
         }
