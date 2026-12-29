@@ -52,7 +52,7 @@ const shortSpecs = [
         <h3><a href={`/vehicle/${vehicle.slug}/`}>{vehicle.name}</a></h3>
         {vehicle.model && <span class="card-model">{vehicle.model}</span>}
       </div>
-      {vehicle.year && <span class="card-year">{Number(vehicle.year).toLocaleString('fa-IR')}</span>}
+      {vehicle.year && <span class="card-year">{Number.isFinite(Number(vehicle.year)) ? String(Math.trunc(Number(vehicle.year))) : String(vehicle.year).replace(/[,٬\s]/g, '')}</span>}
     </div>
 
     {vehicle.trim && <p class="card-trim">{vehicle.trim}</p>}

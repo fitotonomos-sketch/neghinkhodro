@@ -78,7 +78,7 @@ export function renderVehicleCardMarkup(
           <h3><a href="${href}">${escapeHtml(vehicle.name)}</a></h3>
           ${vehicle.model ? `<span class="card-model">${escapeHtml(vehicle.model)}</span>` : ''}
         </div>
-        ${vehicle.year ? `<span class="card-year">${new Intl.NumberFormat('fa-IR').format(Number(vehicle.year))}</span>` : ''}
+        ${vehicle.year ? `<span class="card-year">${escapeHtml(formatVehicleYear(vehicle.year))}</span>` : ''}
       </div>
       ${vehicle.trim ? `<p class="card-trim">${escapeHtml(vehicle.trim)}</p>` : ''}
       <div class="card-specs" aria-label="مشخصات کوتاه خودرو">${shortSpecs.map((item) => `<span>${escapeHtml(item)}</span>`).join('')}</div>
@@ -104,6 +104,12 @@ function faNumber(value: unknown): string {
   return Number.isFinite(num) ? new Intl.NumberFormat('fa-IR').format(num) : '—';
 }
 
+function formatVehicleYear(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const num = Number(value);
+  return Number.isFinite(num) ? String(Math.trunc(num)) : String(value).replace(/[,٬\s]/g, '');
+}
+
 function makeSpecs(items: Array<[string, unknown]>) {
   return items
     .map(([label, value]) => ({ label, value: display(value) }))
@@ -126,7 +132,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
   const priceVisible = vehicle.price_visible !== false && Number(vehicle.price) > 0;
   const gallery = Array.isArray(vehicle.gallery) ? vehicle.gallery : [];
   const technicalSpecs = Array.isArray(vehicle.technical_specs) ? vehicle.technical_specs : [];
-  const year = vehicle.year ? faNumber(vehicle.year) : '—';
+  const year = vehicle.year ? formatVehicleYear(vehicle.year) : '—';
   const relatedMarkup = related.length
     ? `<section class="section related-vehicles-section" id="related-vehicles" aria-labelledby="related-title">
         <div class="container"><div class="section-heading"><div><div class="eyebrow">YOU MAY ALSO LIKE</div><h2 id="related-title">خودروهای مشابه</h2><p>گزینه‌های دیگری از همین برند برای بررسی بیشتر</p></div>
@@ -166,7 +172,7 @@ export function renderVehicleDetailMarkup(vehicle: PublicVehicle, related: Publi
       <section class="section-tight vehicle-spec-section" id="vehicle-specifications" aria-labelledby="specifications-title">
         <div class="section-heading"><div><div class="eyebrow">VEHICLE SPECIFICATIONS</div><h2 id="specifications-title">مشخصات خودرو</h2><p>اطلاعات شناسایی، پیشرانه، عملکرد و جزئیات بدنه خودرو</p></div></div>
         <div class="spec-groups">
-          ${specGroup('مشخصات شناسایی', 'VEHICLE IDENTITY', [ ['برند', vehicle.brand], ['مدل', vehicle.model], ['تیپ', vehicle.trim], ['سال ساخت', vehicle.year ? faNumber(vehicle.year) : null], ['دسته‌بندی', vehicle.category], ['وضعیت', vehicle.status], ['شرایط خودرو', vehicle.condition] ])}
+          ${specGroup('مشخصات شناسایی', 'VEHICLE IDENTITY', [ ['برند', vehicle.brand], ['مدل', vehicle.model], ['تیپ', vehicle.trim], ['سال ساخت', vehicle.year ? formatVehicleYear(vehicle.year) : null], ['دسته‌بندی', vehicle.category], ['وضعیت', vehicle.status], ['شرایط خودرو', vehicle.condition] ])}
           ${specGroup('پیشرانه و عملکرد', 'POWERTRAIN', [ ['حجم موتور', vehicle.engine], ['قدرت موتور', vehicle.power], ['نوع سوخت', vehicle.fuel], ['گیربکس', vehicle.transmission], ['محور محرک', vehicle.drivetrain] ])}
           ${specGroup('بدنه و کابین', 'EXTERIOR & INTERIOR', [ ['رنگ بدنه', vehicle.color], ['رنگ کابین', vehicle.interior_color], ['کارکرد', vehicle.mileage !== null && vehicle.mileage !== undefined && vehicle.mileage !== '' ? `${faNumber(vehicle.mileage)} کیلومتر` : null] ])}
         </div>
